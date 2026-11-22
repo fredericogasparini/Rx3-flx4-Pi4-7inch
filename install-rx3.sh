@@ -129,5 +129,43 @@ if [ "${#display_options[@]}" -gt 0 ]; then
 fi
 sudo systemctl mask getty@tty1.service
 sudo systemctl enable rx3.service
+# Keep the firmware rainbow off and reuse Raspberry Pi OS's Plymouth theme.
+boot_config=/boot/firmware/config.txt
+if [ -f "$boot_config" ]; then
+ awk '
+  { print }
+  /^[[:space:]]*\[/ { all_boards = ($0 ~ /^[[:space:]]*\[all\][[:space:]]*$/); rainbow_hidden = 0 }
+  /^[[:space:]]*include[[:space:]]/ { rainbow_hidden = 0 }
+  /^[[:space:]]*disable_splash[[:space:]]*=/ {
+   rainbow_hidden = all_boards && ($0 ~ /=[[:space:]]*1[[:space:]]*$/)
+  }
+  END {
+   if (!rainbow_hidden) {
+    if (!all_boards) print "\n[all]"
+    print "disable_splash=1"
+   }
+  }
+ ' "$boot_config" > "$stage/config.txt"
+ if ! cmp -s "$boot_config" "$stage/config.txt"; then
+  sudo cp -p "$boot_config" "$backup/config/config.txt"
+  sudo install -m 644 "$stage/config.txt" "$boot_config.rx3-new"
+  sudo mv -f "$boot_config.rx3-new" "$boot_config"
+ fi
+fi
+
+plymouth_art=/usr/share/plymouth/themes/pix/splash.png
+if [ -f "$plymouth_art" ] && command -v update-initramfs >/dev/null; then
+ if ! cmp -s "$repo/assets/RX3-Plymouth.png" "$plymouth_art"; then
+  sudo cp -a "$plymouth_art" "$backup/config/plymouth-splash.png"
+  sudo install -m 644 "$repo/assets/RX3-Plymouth.png" "$plymouth_art"
+  if ! sudo update-initramfs -u -k "$(uname -r)"; then
+   sudo cp -a "$backup/config/plymouth-splash.png" "$plymouth_art"
+   echo 'Could not rebuild the boot archive. Restored the previous Plymouth artwork.' >&2
+   exit 1
+  fi
+ fi
+else
+ echo 'Plymouth pix artwork or update-initramfs is unavailable. Skipping the headphones splash.'
+fi
 printf '\nRX3 files installed for %s. A full reboot is required to activate them.\n' "$RX3_BOARD"
 printf 'When ready: sudo reboot\nBackup: %s\n' "$backup"

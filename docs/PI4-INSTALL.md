@@ -4,6 +4,21 @@ Target: Raspberry Pi 4B, 4 GB; original 800×480 DSI touchscreen; Debian 13/trix
 
 Use the root `install-rx3.sh` as described in the README. `--fresh` builds a new runtime; `--update` requires an existing runtime and never calls the runtime builder, preserving settings. Use a separate checkout when updating a trial installation. Both modes leave activation to a full reboot.
 
+## Boot splash
+
+Fresh installs and updates hide the firmware rainbow and install the RX3
+headphones artwork for Raspberry Pi OS's Plymouth `pix` theme. The artwork
+appears when Plymouth starts after reboot. Systems without the `pix` theme
+or `update-initramfs` skip the artwork step. The installer uses the existing
+theme selection and boot arguments.
+
+To restore a previous setting, use the files saved under `config/` in the
+printed `RX3-INSTALL-BACKUP-*` folder. Copy `config.txt` back to
+`/boot/firmware/config.txt` to restore the firmware settings. Copy
+`plymouth-splash.png` back to `/usr/share/plymouth/themes/pix/splash.png`
+to restore the artwork, then run `sudo update-initramfs -u -k "$(uname -r)"`.
+Reboot to see the restored settings.
+
 ## Board and display setup
 
 The installer checks the board, 64-bit host and ARM32 application support
