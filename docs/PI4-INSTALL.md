@@ -12,6 +12,11 @@ appears when Plymouth starts after reboot. Systems without the `pix` theme
 or `update-initramfs` skip the artwork step. The installer uses the existing
 theme selection and boot arguments.
 
+On Pi 5, a connected 720 × 1280 DSI panel gets artwork rotated 90°
+counterclockwise for the tested Touch Display 2 landscape mounting. This
+applies in automatic or DSI display mode. The RX3 interface rotation is
+configured separately under Board and display setup.
+
 To restore a previous setting, use the files saved under `config/` in the
 printed `RX3-INSTALL-BACKUP-*` folder. Copy `config.txt` back to
 `/boot/firmware/config.txt` to restore the firmware settings. Copy
@@ -45,7 +50,7 @@ Installer choices are saved in `rx3-handoff/rx3-display.conf`. `--display auto`
 resets framebuffer selection, `--rotate auto` restores rotation detection and
 `--touch auto` restores input detection.
 
-To switch an existing Pi 5 install from HDMI to Touch Display 2, boot with the DSI panel attached and HDMI unplugged. From the installer checkout, run `bash install-rx3.sh --update --display dsi --rotate 270 --touch auto` and reboot after it succeeds. The hardware test applied the equivalent settings directly and restarted RX3. Rotation applies to the RX3 interface, so Linux boot text may still appear sideways.
+To switch an existing Pi 5 install from HDMI to Touch Display 2, boot with the DSI panel attached and HDMI unplugged. From the installer checkout, run `bash install-rx3.sh --update --display dsi --rotate 270 --touch auto` and reboot after it succeeds. The hardware test applied the equivalent settings directly and restarted RX3. The `--rotate` option applies to the RX3 interface, and Linux boot text may still appear sideways.
 
 For further Pi 5 validation, boot with the chosen panel attached and use a spare system
 image for a fresh install. Check that the display and touch logs agree on

@@ -155,9 +155,30 @@ fi
 
 plymouth_art=/usr/share/plymouth/themes/pix/splash.png
 if [ -f "$plymouth_art" ] && command -v update-initramfs >/dev/null; then
- if ! cmp -s "$repo/assets/RX3-Plymouth.png" "$plymouth_art"; then
+ splash_source="$repo/assets/RX3-Plymouth.png"
+ if [[ "$RX3_BOARD" == pi5 && "${display_options[RX3_DISPLAY]:-$RX3_DISPLAY}" != hdmi ]]; then
+  for connector in /sys/class/drm/card*-DSI-*; do
+   [ -r "$connector/status" ] && [ -r "$connector/modes" ] || continue
+   [ "$(cat "$connector/status")" = connected ] || continue
+   grep -Fxq '720x1280' "$connector/modes" || continue
+   python3 - "$splash_source" "$stage/plymouth-splash.png" <<'PY'
+import sys
+from PIL import Image, ImageOps
+
+with Image.open(sys.argv[1]) as artwork:
+    canvas = ImageOps.pad(
+        artwork.convert("RGB"), (1280, 720),
+        method=Image.Resampling.LANCZOS, color="black",
+    )
+canvas.transpose(Image.Transpose.ROTATE_90).save(sys.argv[2])
+PY
+   splash_source="$stage/plymouth-splash.png"
+   break
+  done
+ fi
+ if ! cmp -s "$splash_source" "$plymouth_art"; then
   sudo cp -a "$plymouth_art" "$backup/config/plymouth-splash.png"
-  sudo install -m 644 "$repo/assets/RX3-Plymouth.png" "$plymouth_art"
+  sudo install -m 644 "$splash_source" "$plymouth_art"
   if ! sudo update-initramfs -u -k "$(uname -r)"; then
    sudo cp -a "$backup/config/plymouth-splash.png" "$plymouth_art"
    echo 'Could not rebuild the boot archive. Restored the previous Plymouth artwork.' >&2
