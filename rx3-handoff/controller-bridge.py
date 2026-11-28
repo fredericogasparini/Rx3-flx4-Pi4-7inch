@@ -98,7 +98,7 @@ def jog_watchdog():
 threading.Thread(target=jog_watchdog, daemon=True).start()
 jog_scale = float(os.environ.get('RX3_JOG_SCALE', '1'))
 
-# Track physical LOOP IN so a synthetic sequence cannot release it.
+# Track the FLX4 physical LOOP IN button state.
 physical_loop_in = {1: False, 2: False}
 
 def note(status, n, vel):
@@ -119,12 +119,33 @@ def note(status, n, vel):
                 press(K['hotcue'], deck, False)
         return
 
+    if ctl_id in PAD_BANKS and ch in (0, 1) and n == 0x1B:
+        if down:
+            deck = ch + 1
+            if pad_mode[deck] != 0x1B:
+                select_pad_mode(deck, 0x1B)
+            elif (pad_feedback.read()
+                  and pad_feedback.lit(14, deck, steady=True)
+                  and pad_feedback.rgb(14, deck) in ((255, 255, 255), (230, 255, 0))):
+                press(K['hotcue'], deck, True)
+                press(K['hotcue'], deck, False)
+        return
+
+    if ch in (0, 1) and n in PAD_BANKS.get(ctl_id, {}):
+        if down:
+            deck = ch + 1
+            alternate = PAD_ALTERNATES[ctl_id].get(n)
+            select_pad_mode(deck, alternate if alternate and pad_mode[deck] == n else n)
+        return
     if ch in (0, 1) and n in PAD_MODES:
         if down: select_pad_mode(ch + 1, n)
         return
     if ch in (0, 1):
         deck = ch + 1
-        if n == 0x4D:  # FLX4 4 BEAT/EXIT
+        if n == 0x4D and ctl_id in PAD_BANKS:
+            press(K['reloop'], deck, down)
+            return
+        if n == 0x4D:  # Legacy shortcut for other controller profiles
             if not down:
                 return
             if not firmware_leds.read():
@@ -144,12 +165,6 @@ def note(status, n, vel):
                 press(K['reloop'], deck, True)
                 time.sleep(0.08)
                 press(K['reloop'], deck, False)
-            elif ctl_id == 'flx4':
-                if not physical_loop_in[deck]:
-                    send(0xFFFC, 0, deck)  # Leave cue standby before arming.
-                    # Send the native hold event without waiting for its timer.
-                    for operation in (0, 1, 2):
-                        send(K['loopin'], operation, deck)
             else:
                 # No active loop: use BEAT LOOP pad 5.
                 was_mode = pad_mode[deck]
@@ -222,6 +237,19 @@ def note(status, n, vel):
             return
     elif ch in (7, 9):                      # performance pads, deck 1 / deck 2
         deck = 1 if ch == 7 else 2
+        if ctl_id in PAD_BANKS:
+            held = bank_pads_held[deck]
+            if not down and n in held:
+                held.remove(n)
+                press(PAD[n & 7], deck, False)
+                return
+            bank = PAD_BANKS[ctl_id].get(pad_mode[deck])
+            if bank is not None:
+                if (down and bank[0] <= n < bank[0] + 8 and n not in held
+                        and pad_feedback.read() and pad_bank_active(pad_feedback, bank, deck)):
+                    press(PAD[n & 7], deck, True)
+                    held.add(n)
+                return
         if n < 0x08 or 0x20 <= n < 0x28 or 0x40 <= n < 0x48 or 0x60 <= n < 0x68:
             press(PAD[n & 7], deck, down); return
     elif ch in (8, 10):                     # shift + pads
@@ -314,9 +342,57 @@ def show_pad_mode(deck):
     visible = 0x69 if gate_cue_mode(deck) else pad_mode[deck]
     for n in PAD_MODES:
         led_set(0x90 + deck - 1, n, n == visible)
+# Selector note: (pad note base, firmware key, firmware LED, required RGB).
+PAD_BANKS = {
+    'ddj400': {
+        0x6D: (0x60, 0x4115, 16, (0, 0, 255)),
+        0x1E: (0x10, 0x4115, 16, (230, 255, 0)),
+        0x20: (0x20, 0x4116, 17, None),
+        0x6B: (0x50, 0x4116, 17, None),
+        0x22: (0x30, 0x4114, 15, None),
+        0x6F: (0x70, 0x4114, 15, None),
+    },
+    'flx4': {
+        0x1E: (0x10, 0x4115, 16, (0, 0, 255)),
+        0x6B: (0x50, 0x4115, 16, (230, 255, 0)),
+        0x20: (0x20, 0x4116, 17, None),
+        0x6D: (0x60, 0x4116, 17, None),
+        0x22: (0x30, 0x4114, 15, None),
+        0x6F: (0x70, 0x4114, 15, None),
+    },
+}
+PAD_ALTERNATES = {
+    'ddj400': {0x6D: 0x1E, 0x20: 0x6B, 0x22: 0x6F},
+    'flx4': {0x1E: 0x6B, 0x20: 0x6D, 0x22: 0x6F},
+}
+bank_pads_held = {1: set(), 2: set()}
+
+
+def pad_bank_active(feedback, bank, deck):
+    _, _, mode_led, color = bank
+    return feedback.lit(mode_led, deck, steady=True) and (
+        color is None or feedback.rgb(mode_led, deck) == color
+    )
+
+
 def select_pad_mode(deck, n):
     pad_mode[deck] = n; show_pad_mode(deck)
     for k in [k for k in led_sent if k[0] == 0x97 + 2 * (deck - 1)]: del led_sent[k]   # the new layer's pads: resend
+    banks = PAD_BANKS.get(ctl_id, {})
+    if n in banks:
+        bank = banks[n]
+        if bank[2] == 16:
+            if bank_pads_held[deck] or not pad_feedback.read():
+                return
+            if pad_bank_active(pad_feedback, bank, deck):
+                return
+            if bank[3] == (230, 255, 0):
+                slip_selector = 0x6D if ctl_id == 'ddj400' else 0x1E
+                if not pad_bank_active(pad_feedback, banks[slip_selector], deck):
+                    return
+        press(bank[1], deck, True)
+        press(bank[1], deck, False)
+        return
     if n not in RX3_PAD_MODE: return
     key, led_id = RX3_PAD_MODE[n]
     # Press the RX3's own mode key only on positive evidence that it is in another mode (its mode lights are blank for
@@ -325,7 +401,7 @@ def select_pad_mode(deck, n):
     if firmware_leds.read():
         if firmware_leds.lit(led_id, deck, steady=True):
             if led_id != 14 or firmware_leds.rgb(14, deck) == (255, 255, 255): return
-        elif not any(firmware_leds.lit(other, deck, steady=True) for _, other in RX3_PAD_MODE.values() if other != led_id): return
+        elif not any(firmware_leds.lit(other, deck, steady=True) for other in ((14, 15, 16, 17) if ctl_id in PAD_BANKS else (14, 15, 17)) if other != led_id): return
     elif rx3_mode[deck] == n: return
     rx3_mode[deck] = n
     press(K[key], deck, True); press(K[key], deck, False)
@@ -366,6 +442,7 @@ class FirmwareLeds:
             return ((now or time.time()) * 1000) % period < period / 2
         return e[1] in (1, 2)
 firmware_leds = FirmwareLeds()
+pad_feedback = FirmwareLeds()
 DECK_LEDS = {1: 0x0B, 2: 0x0C, 4: 0x58, 9: 0x4D, 50: 0x54}   # play, cue, beat sync, reloop/exit (a loop is stored), headphone cue
 ACTIVE_LEDS = {7: 0x10, 8: 0x11}                               # loop in, loop out: only while a loop runs / is adjusted
 BEAT_FX_LED = 48                                               # BEAT FX ON/OFF: blinks while an effect is on (0x94/0x95 0x47)
@@ -405,14 +482,25 @@ def led_loop():
             for led_id, n in DECK_LEDS.items(): led_set(0x90 + d - 1, n, firmware_leds.lit(led_id, d, now=now))
             for led_id, n in ACTIVE_LEDS.items(): led_set(0x90 + d - 1, n, firmware_leds.active(led_id, d, now=now))
             base = 0x40 if gate_cue_mode(d) else PAD_LAYER.get(pad_mode[d])
-            if base is None: continue
+            uses_pad_banks = ctl_id in PAD_BANKS
+            bank = PAD_BANKS[ctl_id].get(pad_mode[d]) if uses_pad_banks else None
+            if bank is not None:
+                base = bank[0]
+            if base is None and not uses_pad_banks: continue
             if previous_pad_layer[d] != base:
                 status = 0x97 + 2 * (d - 1)
+                old_base = previous_pad_layer[d]
+                if uses_pad_banks and old_base is not None:
+                    for i in range(8):
+                        led_set(status, old_base + i, False)
                 for k in list(led_sent):
                     if k[0] == status:
                         del led_sent[k]
                 previous_pad_layer[d] = base
-            for i in range(8): led_set(0x97 + 2 * (d - 1), base + i, firmware_leds.lit(18 + i, d, now=now))
+            if base is None: continue
+            pads_active = bank is None or pad_bank_active(firmware_leds, bank, d)
+            for i in range(8):
+                led_set(0x97 + 2 * (d - 1), base + i, pads_active and firmware_leds.lit(18 + i, d, now=now))
 if not CTL.get('trial'):
     threading.Thread(target=led_loop, daemon=True).start()
 

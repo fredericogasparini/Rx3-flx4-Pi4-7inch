@@ -1,8 +1,6 @@
-# Key map — DDJ-FLX4 → XDJ-RX3 firmware
+# Key map — DDJ-FLX4 and DDJ-400 → XDJ-RX3 firmware
 
-What each control does, as mapped by `rx3-handoff/controller-bridge.py` (this fork's combined Pi 4 build). The DDJ-400 uses
-the same layout. "RX3" means the XDJ-RX3 function the firmware performs; everything not listed under
-[Not mapped](#not-mapped-yet) reaches the firmware.
+The standard Pi 4B and Pi 5 installation uses this mapping on both decks. RX3 refers to the XDJ-RX3 firmware function.
 
 ## Decks (each side)
 
@@ -14,22 +12,24 @@ the same layout. "RX3" means the XDJ-RX3 function the firmware performs; everyth
 | TEMPO slider | Tempo (signed: centre = 0 %) | — |
 | BEAT SYNC | Sync on/off | Cycle this deck’s tempo range (±6% → ±10% → ±16% → WIDE) |
 | BEAT SYNC, long press | Make this deck the tempo MASTER | — |
-| LOOP IN | Loop in. During a loop: loop-in adjust (turn the jog, press again to finish) | Same |
+| LOOP IN (FLX4) / IN/4BEAT (DDJ-400) | Tap to set the loop-in point or hold during playback to create a four-beat loop. During a loop: loop-in adjust (turn the jog, press again to finish) | Same |
 | LOOP OUT | Loop out. During a loop: loop-out adjust — turn the jog to move the loop end (one rotation = 1.8 s; anticlockwise shortens, down to ~7 ms for the stutter/roll effect), press again to finish | Same |
-| 4 BEAT/EXIT | FLX4 starts a native RX3 4-beat loop or exits an active loop. The current pad mode stays selected, including Gate Cue. | Existing shifted mapping |
+| 4 BEAT/EXIT (FLX4) / RELOOP/EXIT (DDJ-400) | Tap to exit an active loop or resume the previous loop at its loop-in point. | Existing shifted mapping |
 | CUE/LOOP CALL ◀ ▶ | Call previous / next memory cue or loop | Search back / forward (hold) |
 | Headphone CUE | Headphone cue on/off for the channel | **QUANTIZE on/off** for that deck (both start as `RX3_QUANTIZE`, default off) |
 
 ## Pads
 
-SHIFT + HOT CUE toggles Gate Cue while in Hot Cue mode; from another mode it returns to Hot Cue first. The indicator follows the firmware Gate Cue state.
+Press a mode button again without Shift to switch to its alternate bank. The pad lights follow the firmware on each deck.
 
-| Pad mode button | FLX4 pads | RX3 |
+| DDJ-FLX4 button | DDJ-400 button | RX3 modes |
 |---|---|---|
-| HOT CUE | Pads 1–8 = hot cues A–H: press to set (empty pad, while playing or paused) or jump; SHIFT + pad deletes | HOT CUE mode |
-| BEAT LOOP | Pads 1–8 = RX3 beat loop pads | BEAT LOOP mode |
-| BEAT JUMP | Pads 1–8 = RX3 beat jump pads | BEAT JUMP mode |
-| PAD FX1, PAD FX2, SAMPLER, KEYBOARD, KEY SHIFT | Lit, but the pads do nothing | No RX3 equivalent |
+| HOT CUE | HOT CUE | Hot Cue ↔ Gate Cue |
+| PAD FX 1 | BEAT LOOP | Slip Loop ↔ Release FX |
+| BEAT JUMP | BEAT JUMP | Beat Jump ↔ Beat Jump 2 |
+| SAMPLER | SAMPLER | Beat Loop ↔ Beat Loop 2 |
+
+In Hot Cue, pads 1–8 set or jump to cues A–H. Shift + a populated cue pad deletes it. In Gate Cue, a tap jumps and stops, and holding a pad plays until release before returning to the cue and stopping.
 
 Lights: LOOP IN/OUT are lit only while a loop runs (blinking like the RX3; fast while adjusting), RELOOP/EXIT
 while a loop is stored, BEAT FX ON/OFF flashes while an effect is on.
@@ -96,7 +96,7 @@ FLX4 controls that send MIDI the bridge ignores (see [`ROADMAP.md`](ROADMAP.md),
 - SHIFT + CUE (jump to track start), SHIFT + jog touch, SHIFT + BEAT FX ON/OFF, SHIFT + BROWSE turn (waveform
   zoom in Mixxx).
 - SHIFT + pads in BEAT LOOP / BEAT JUMP mode (e.g. beat jump size).
-- PAD FX1, PAD FX2, SAMPLER, KEYBOARD, KEY SHIFT pads.
+- Standalone Keyboard, Key Shift and Sampler functions. Their controller layers are used for RX3 pad modes.
 
 RX3 functions with no FLX4 control: VINYL/CDJ jog mode, MASTER TEMPO (key lock), SLIP LOOP pad mode, TRACK
 SEARCH ◀ ▶, REVERSE, beat FX on the MIC channel, MIC/AUX inputs, recording. Several are reachable on the
