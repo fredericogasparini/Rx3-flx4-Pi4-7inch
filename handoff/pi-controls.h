@@ -51,6 +51,13 @@ static struct layout make_layout(int W,int H,int rot){
  int bottom=L.LH/140;if(bottom<3)bottom=3;
  L.cx=xmargin;L.cy=top;
  L.cw=L.LW-2*xmargin;L.ch=L.LH-top-bottom;
+ /* RX3_FIT=fit keeps the firmware's 16:10 shape: the largest picture that fits the same area, centred, with
+    the spare width left as plain side columns (1024x600: 874x546 at 75,50). Unset or "stretch": the above. */
+ {const char*e=getenv("RX3_FIT");
+  if(e&&!strcmp(e,"fit")){double s=(double)L.cw/FW_W;if((double)L.ch/FW_H<s)s=(double)L.ch/FW_H;
+   int w=(int)(FW_W*s+0.5),h=(int)(FW_H*s+0.5);if(w>L.cw)w=L.cw;if(h>L.ch)h=L.ch;
+   L.cx=(L.LW-w)/2;L.cy=top+(L.ch-h)/2;L.cw=w;L.ch=h;}
+  else if(e&&*e&&strcmp(e,"stretch"))fprintf(stderr,"RX3_FIT=%s ignored: use fit or stretch\n",e);}
  L.sx=(double)L.cw/FW_W;L.sy=(double)L.ch/FW_H;
  L.s=L.sx; /* only for existing diagnostics; sampling uses sx / sy */
  L.status.x=0;L.status.y=L.LH+10;L.status.w=0;L.status.h=0;
@@ -59,6 +66,24 @@ static struct layout make_layout(int W,int H,int rot){
 /* Panel pixel -> logical pixel (rotation only; the canvas covers the whole panel). */
 static inline void panel_to_logical(const struct layout*L,int px,int py,int*lx,int*ly){
  switch(L->rot){case 90:*lx=py;*ly=L->LH-1-px;break;case 180:*lx=L->LW-1-px;*ly=L->LH-1-py;break;case 270:*lx=L->LW-1-py;*ly=px;break;default:*lx=px;*ly=py;}}
+/* Touch calibration for panels whose touch axes do not match the picture (common on HDMI panels with USB touch):
+   RX3_TOUCH_SWAP_XY=1 makes the touch X axis drive the panel's vertical axis; RX3_TOUCH_INVERT_X / _Y=1 then
+   mirror the panel axes. Values other than empty or "0" count as on. */
+struct touch_cal {int swap,invx,invy;};
+static int env_on(const char*n){const char*e=getenv(n);return e&&*e&&strcmp(e,"0");}
+static struct touch_cal touch_cal_from_env(void){struct touch_cal c={env_on("RX3_TOUCH_SWAP_XY"),env_on("RX3_TOUCH_INVERT_X"),env_on("RX3_TOUCH_INVERT_Y")};return c;}
+/* Raw touch coordinates (device ranges xmin..xmax, ymin..ymax) -> panel pixel. */
+static void touch_to_panel(const struct layout*L,const struct touch_cal*c,int x,int y,int xmin,int xmax,int ymin,int ymax,int*px,int*py){
+ long rx=(long)x-xmin,rw=(long)xmax-xmin+1,ry=(long)y-ymin,rh=(long)ymax-ymin+1;
+ if(rw<1)rw=1;if(rh<1)rh=1;if(rx<0)rx=0;if(rx>rw-1)rx=rw-1;if(ry<0)ry=0;if(ry>rh-1)ry=rh-1;
+ if(c&&c->swap){long t=rx;rx=ry;ry=t;t=rw;rw=rh;rh=t;}
+ if(c&&c->invx)rx=rw-1-rx;if(c&&c->invy)ry=rh-1-ry;
+ *px=(int)(rx*L->W/rw);*py=(int)(ry*L->H/rh);}
+/* Logical pixel -> firmware pixel (clamped); returns 1 when the point is on the firmware picture. */
+static int logical_to_firmware(const struct layout*L,int lx,int ly,int*fwx,int*fwy){
+ int x=(int)((lx-L->cx)/L->sx),y=(int)((ly-L->cy)/L->sy);
+ if(x<0)x=0;if(x>FW_W-1)x=FW_W-1;if(y<0)y=0;if(y>FW_H-1)y=FW_H-1;*fwx=x;*fwy=y;
+ return lx>=L->cx&&lx<L->cx+L->cw&&ly>=L->cy&&ly<L->cy+L->ch;}
 static int button_at(const struct layout*L,int lx,int ly){
  for(int i=0;i<NBUTTONS;i++)if(lx>=L->btn[i].x&&lx<L->btn[i].x+L->btn[i].w&&ly>=L->btn[i].y&&ly<L->btn[i].y+L->btn[i].h)return i;return -1;}
 /* SOURCE-screen shutdown test overlay. Firmware coordinates keep its location
@@ -91,8 +116,8 @@ static int rx3_source_screen_visible(const unsigned char *fb){
  return head>=70&&head<=150&&settings>=70&&settings<=175;
 }
 static void power_rect(const struct layout *L,int *x,int *y,int *w,int *h){
- *x=L->cx+(int)(RX3_POWER_X*L->s);*y=L->cy+(int)(RX3_POWER_Y*L->s);
- *w=(int)(RX3_POWER_W*L->s);*h=(int)(RX3_POWER_H*L->s);
+ *x=L->cx+(int)(RX3_POWER_X*L->sx);*y=L->cy+(int)(RX3_POWER_Y*L->sy);
+ *w=(int)(RX3_POWER_W*L->sx);*h=(int)(RX3_POWER_H*L->sy);
 }
 static int power_at(const struct layout *L,int lx,int ly){
  int x,y,w,h;power_rect(L,&x,&y,&w,&h);

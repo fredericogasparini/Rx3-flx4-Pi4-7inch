@@ -76,8 +76,10 @@ int main(int argc,char**argv){
   if(ioctl(in,EVIOCGABS(ABS_X),&ax)||ioctl(in,EVIOCGABS(ABS_Y),&ay)){perror("touch ranges");return 1;}
   single_touch=1;
  }
- fprintf(stderr,"touch bridge: %s, panel %dx%d rotate %d, logical %dx%d, firmware %dx%d at %d,%d, touch %d..%d x %d..%d\n",
-  mouse?"mouse":replay?"replay (firmware coordinates)":"touchscreen",W,H,L.rot,L.LW,L.LH,L.cw,L.ch,L.cx,L.cy,ax.minimum,ax.maximum,ay.minimum,ay.maximum);
+ struct touch_cal cal=touch_cal_from_env();
+ fprintf(stderr,"touch bridge: %s%s, panel %dx%d rotate %d, logical %dx%d, firmware %dx%d at %d,%d, touch %d..%d x %d..%d%s%s%s\n",
+  mouse?"mouse":replay?"replay (firmware coordinates)":"touchscreen",single_touch?" (single touch)":"",W,H,L.rot,L.LW,L.LH,L.cw,L.ch,L.cx,L.cy,ax.minimum,ax.maximum,ay.minimum,ay.maximum,
+  cal.swap?", swap xy":"",cal.invx?", invert x":"",cal.invy?", invert y":"");
  if(mouse){fingers[0].x=L.LW/2;fingers[0].y=L.LH/2;state->cursor_x=fingers[0].x;state->cursor_y=fingers[0].y;state->cursor_visible=1;fprintf(stderr,"mouse mode: left=touch, wheel=browse, right=back, middle=enter\n");}
  int browse_idx=key_index(0x202);
  long power_armed_at=0;
@@ -96,7 +98,7 @@ int main(int argc,char**argv){
    else if(single_touch){
     if(e.type==EV_ABS && e.code==ABS_X)fingers[0].x=e.value;
     if(e.type==EV_ABS && e.code==ABS_Y)fingers[0].y=e.value;
-    if(e.type==EV_KEY && e.code==BTN_TOUCH)fingers[0].down=e.value!=0;
+    if(e.type==EV_KEY && (e.code==BTN_TOUCH||e.code==BTN_LEFT))fingers[0].down=e.value!=0;  /* some USB panels send BTN_LEFT */
    }
    else if(e.type==EV_ABS){if(e.code==ABS_MT_SLOT)slot=e.value;if(slot>=0&&slot<10){struct finger*f=&fingers[slot];if(e.code==ABS_MT_POSITION_X)f->x=e.value;if(e.code==ABS_MT_POSITION_Y)f->y=e.value;if(e.code==ABS_MT_TRACKING_ID)f->down=e.value>=0;}}
    if(e.type!=EV_SYN||e.code!=SYN_REPORT)continue;
@@ -109,7 +111,7 @@ int main(int argc,char**argv){
   for(int i=0;i<10;i++){
    struct finger*f=&fingers[i];int lx,ly,fwx,fwy;
    if(replay){fwx=f->x;fwy=f->y;lx=L.cx+(int)(fwx*L.sx);ly=L.cy+(int)(fwy*L.sy);}
-   else{if(mouse){lx=f->x;ly=f->y;}else{int px=(int)((long)(f->x-ax.minimum)*W/(ax.maximum-ax.minimum+1)),py=(int)((long)(f->y-ay.minimum)*H/(ay.maximum-ay.minimum+1));panel_to_logical(&L,px,py,&lx,&ly);}
+   else{if(mouse){lx=f->x;ly=f->y;}else{int px,py;touch_to_panel(&L,&cal,f->x,f->y,ax.minimum,ax.maximum,ay.minimum,ay.maximum,&px,&py);panel_to_logical(&L,px,py,&lx,&ly);}
     fwx=(int)((lx-L.cx)/L.sx);fwy=(int)((ly-L.cy)/L.sy);}
    if(fwx<0)fwx=0;if(fwx>FW_W-1)fwx=FW_W-1;if(fwy<0)fwy=0;if(fwy>FW_H-1)fwy=FW_H-1;
    if(f->down&&!f->active){f->active=1;int b=button_at(&L,lx,ly);

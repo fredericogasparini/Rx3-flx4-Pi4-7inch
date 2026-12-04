@@ -79,6 +79,11 @@ rx3_pick_fb(){
 }
 RX3_FB="${RX3_FB:-$(rx3_pick_fb)}"
 RX3_ROTATE="${RX3_ROTATE:-}"          # 0/90/180/270 clockwise; empty = portrait panels 90, landscape 0
+RX3_FIT="${RX3_FIT:-}"                # "fit" keeps the firmware's 16:10 shape (side columns); empty/"stretch" fills the width
+# Touch calibration (touch-bridge): swap the touch axes, then mirror panel axes. 1 = on.
+RX3_TOUCH_SWAP_XY="${RX3_TOUCH_SWAP_XY:-}"
+RX3_TOUCH_INVERT_X="${RX3_TOUCH_INVERT_X:-}"
+RX3_TOUCH_INVERT_Y="${RX3_TOUCH_INVERT_Y:-}"
 RX3_FPS="${RX3_FPS:-}"                # presenter rate; empty = 60, synced to the panel's vertical blank
 RX3_FILTER="${RX3_FILTER:-}"          # "nearest" to trade picture quality for CPU on slow boards
 # Heat: the firmware redraws its whole screen ~54 times a second. When nothing has changed for 10 frames, redraw at
@@ -92,7 +97,7 @@ RX3_CPU_MAX_MHZ="${RX3_CPU_MAX_MHZ:-2000}"
 RX3_QUANTIZE="${RX3_QUANTIZE:-off}"
 # Restart the player if it exits or its audio stops (rx3-watchdog.sh); 0 to leave it alone.
 RX3_AUTO_RESTART="${RX3_AUTO_RESTART:-1}"
-export RX3_FB RX3_ROTATE RX3_FPS RX3_FILTER RX3_FW_IDLE_FPS RX3_FW_FPS RX3_CPU_MAX_MHZ RX3_QUANTIZE RX3_AUTO_RESTART
+export RX3_FB RX3_ROTATE RX3_FIT RX3_TOUCH_SWAP_XY RX3_TOUCH_INVERT_X RX3_TOUCH_INVERT_Y RX3_FPS RX3_FILTER RX3_FW_IDLE_FPS RX3_FW_FPS RX3_CPU_MAX_MHZ RX3_QUANTIZE RX3_AUTO_RESTART
 
 # A clone made with sudo leaves this directory owned by root, which would put the chroot somewhere
 # like /root/rx3-rootfs. Judge that by the account's home directory rather than by uid, because the
