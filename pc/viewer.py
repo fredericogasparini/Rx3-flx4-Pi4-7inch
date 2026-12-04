@@ -34,6 +34,29 @@ from gi.repository import Gdk, GLib, Gtk  # noqa: E402
 FPS = 15
 EV_SYN, EV_KEY, EV_ABS = 0, 1, 3
 ABS_X, ABS_Y, BTN_TOUCH, SYN_REPORT = 0, 1, 0x14A, 0
+ABS_MT_SLOT, ABS_MT_POSITION_X, ABS_MT_POSITION_Y, ABS_MT_TRACKING_ID = 0x2F, 0x35, 0x36, 0x39
+
+
+def touch_events(mode, phase, x, y, w, h, tracking_id=1):
+    """Events for one finger at panel pixel x,y. mode is PCFAKE_TOUCH (st, mt, mt-swap);
+    phase is "down", "move" or "up". Must match what pcfake.c announces."""
+    if mode == "st":
+        ev = [(EV_ABS, ABS_X, x), (EV_ABS, ABS_Y, y)]
+        if phase != "move":
+            ev.append((EV_KEY, BTN_TOUCH, 1 if phase == "down" else 0))
+        return ev
+    tx, ty = x * 4096 // w, y * 4096 // h          # hid-multitouch device units, 0..4095
+    if mode == "mt-swap":
+        tx, ty = ty, tx                            # the panel's touch X runs along the picture's height
+    ev = [(EV_ABS, ABS_MT_SLOT, 0)]
+    if phase == "down":
+        ev.append((EV_ABS, ABS_MT_TRACKING_ID, tracking_id))
+    if phase == "up":
+        return ev + [(EV_ABS, ABS_MT_TRACKING_ID, -1), (EV_KEY, BTN_TOUCH, 0)]
+    ev += [(EV_ABS, ABS_MT_POSITION_X, tx), (EV_ABS, ABS_MT_POSITION_Y, ty), (EV_ABS, ABS_X, tx), (EV_ABS, ABS_Y, ty)]
+    if phase == "down":
+        ev.append((EV_KEY, BTN_TOUCH, 1))
+    return ev
 
 
 class Touch:
@@ -66,6 +89,10 @@ def main():
     path, w, h = sys.argv[1], int(sys.argv[2]), int(sys.argv[3])
     watch = int(sys.argv[4]) if len(sys.argv) > 4 else 0
     touch = Touch(sys.argv[5] if len(sys.argv) > 5 else None)
+    mode = os.environ.get("PCFAKE_TOUCH") or "st"
+    if mode not in ("st", "mt", "mt-swap"):
+        sys.exit(f"viewer: PCFAKE_TOUCH={mode}: use st, mt or mt-swap")
+    taps = {"id": 0}
     stride = cairo.ImageSurface.format_stride_for_width(cairo.FORMAT_RGB24, w)
     if stride != w * 4:
         sys.exit(f"viewer: unexpected cairo stride {stride} for width {w}")
@@ -95,18 +122,19 @@ def main():
     def on_press(_widget, ev):
         if ev.button == 1 and ev.type == Gdk.EventType.BUTTON_PRESS:
             x, y = panel_xy(ev)
-            touch.send((EV_ABS, ABS_X, x), (EV_ABS, ABS_Y, y), (EV_KEY, BTN_TOUCH, 1))
+            taps["id"] += 1
+            touch.send(*touch_events(mode, "down", x, y, w, h, taps["id"]))
         return True
 
     def on_motion(_widget, ev):
         x, y = panel_xy(ev)
-        touch.send((EV_ABS, ABS_X, x), (EV_ABS, ABS_Y, y))
+        touch.send(*touch_events(mode, "move", x, y, w, h))
         return True
 
     def on_release(_widget, ev):
         if ev.button == 1:
             x, y = panel_xy(ev)
-            touch.send((EV_ABS, ABS_X, x), (EV_ABS, ABS_Y, y), (EV_KEY, BTN_TOUCH, 0))
+            touch.send(*touch_events(mode, "up", x, y, w, h))
         return True
 
     def draw(_widget, cr):

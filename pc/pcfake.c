@@ -5,9 +5,15 @@
  *
  *   FAKEFB_PATH   a regular file that answers the fb ioctls as a PANEL_W x PANEL_H,
  *                 32 bpp XRGB panel (one page); viewer.py shows it.
- *   FAKETOUCH_DEV a FIFO that answers the evdev ioctls as a single-touch screen,
- *                 ABS_X 0..PANEL_W-1, ABS_Y 0..PANEL_H-1, BTN_TOUCH; viewer.py
- *                 writes native struct input_event records into it.
+ *   FAKETOUCH_DEV a FIFO that answers the evdev ioctls as a touchscreen; viewer.py
+ *                 writes native struct input_event records into it. PCFAKE_TOUCH
+ *                 picks which kind (viewer.py must be told the same):
+ *                   st (default) single touch, ABS_X 0..PANEL_W-1, ABS_Y 0..PANEL_H-1,
+ *                                BTN_TOUCH (like the old resistive panels);
+ *                   mt           type-B multitouch, ABS_MT_POSITION_X/Y 0..4095
+ *                                (what hid-multitouch makes of a USB touch panel);
+ *                   mt-swap      the same with the touch axes swapped, as on a
+ *                                panel mounted the other way (RX3_TOUCH_SWAP_XY=1 fixes it).
  *
  * Every other fd goes to the real ioctl. Build:
  *   gcc -O2 -shared -fPIC -DPANEL_W=800 -DPANEL_H=480 -o pcfake.so pcfake.c -ldl
@@ -33,6 +39,11 @@
 #define MAXFD 4096
 
 static unsigned char kind[MAXFD];   /* 0 real, 1 fake fb, 2 fake touch */
+static int multitouch(void)
+{
+    const char *p = getenv("PCFAKE_TOUCH");
+    return p && !strncmp(p, "mt", 2);
+}
 
 static const char *env(const char *n, const char *d)
 {
@@ -161,19 +172,30 @@ static int touch_ioctl(unsigned long req, void *arg)
             setbit(arg, len, BTN_TOUCH);
         } else if (ev == EV_ABS) {
             setbit(arg, len, ABS_X); setbit(arg, len, ABS_Y);
+            if (multitouch()) {
+                setbit(arg, len, ABS_MT_SLOT); setbit(arg, len, ABS_MT_TRACKING_ID);
+                setbit(arg, len, ABS_MT_POSITION_X); setbit(arg, len, ABS_MT_POSITION_Y);
+            }
         }
         return (int)len;
     }
     if (nr >= 0x40 && nr < 0x80) {               /* EVIOCGABS(abs) */
         unsigned code = nr - 0x40;
         struct input_absinfo *ai = arg;
-        if (code != ABS_X && code != ABS_Y) {    /* no ABS_MT_*: single touch */
-            errno = EINVAL;
-            return -1;
-        }
         memset(ai, 0, sizeof *ai);
-        ai->maximum = (code == ABS_X ? PANEL_W : PANEL_H) - 1;
-        return 0;
+        if (multitouch()) {                      /* hid-multitouch: device units, not pixels */
+            if (code == ABS_MT_SLOT) { ai->maximum = 9; return 0; }
+            if (code == ABS_MT_TRACKING_ID) { ai->maximum = 65535; return 0; }
+            if (code == ABS_X || code == ABS_Y || code == ABS_MT_POSITION_X || code == ABS_MT_POSITION_Y) {
+                ai->maximum = 4095;
+                return 0;
+            }
+        } else if (code == ABS_X || code == ABS_Y) {
+            ai->maximum = (code == ABS_X ? PANEL_W : PANEL_H) - 1;
+            return 0;
+        }
+        errno = EINVAL;                          /* single touch: no ABS_MT_* */
+        return -1;
     }
     return 0;
 }

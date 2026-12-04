@@ -1,7 +1,13 @@
 #!/bin/sh
 # run.sh -- mikayla-fox/Rx3-flx4-Pi4-7inch on this PC, in a window.
 #
-#   sh ~/rx3-mikayla/pc/run.sh [--usb DIR] [--no-usb] [--size WxH]
+#   sh ~/rx3-mikayla/pc/run.sh [--usb DIR] [--no-usb] [--size WxH] [--fit|--stretch]
+#                              [--touch st|mt|mt-swap]
+#
+#   --fit / --stretch   RX3_FIT for the presenter and touch bridge (default: theirs, stretch)
+#   --touch             the fake touch panel: st single touch in pixels (default), mt
+#                       type-B multitouch 0..4095 like a USB HID panel, mt-swap the same
+#                       with swapped axes (add RX3_TOUCH_SWAP_XY=1 to the environment to fix)
 #
 # Their own pieces, unchanged, in their own places:
 #   * the player: their chroot (~/rx3-mikayla/rootfs, built by their build-rootfs.sh
@@ -24,6 +30,8 @@ R=$BASE/rootfs
 B=$BASE/hostbin
 RUN=$BASE/run
 SIZE=800x480
+FIT=${RX3_FIT:-}
+TOUCH=${PCFAKE_TOUCH:-st}
 USB=
 USB_AUTO=1
 IMAGE=${PC_WINDOW_IMAGE:-rbpi4b-build}
@@ -35,11 +43,15 @@ while [ $# -gt 0 ]; do
         --usb) USB=$2; USB_AUTO=0; shift 2 ;;
         --no-usb) USB=; USB_AUTO=0; shift ;;
         --size) SIZE=$2; shift 2 ;;
-        -h|--help) sed -n '2,20p' "$0"; exit 0 ;;
+        --fit) FIT=fit; shift ;;
+        --stretch) FIT=stretch; shift ;;
+        --touch) TOUCH=$2; shift 2 ;;
+        -h|--help) sed -n '2,27p' "$0"; exit 0 ;;
         *) die "unknown option $1" ;;
     esac
 done
 W=${SIZE%x*}; HH=${SIZE#*x}
+case $TOUCH in st|mt|mt-swap) ;; *) die "--touch takes st, mt or mt-swap" ;; esac
 
 [ -x "$R/root/pdj/rbp-pi" ] || die "no chroot at $R (run their build-rootfs.sh first)"
 [ -x "$B/rx3-fb-present" ] && [ -x "$B/rx3-touch-bridge" ] || die "no host helpers in $B"
@@ -111,7 +123,7 @@ DPID=$!
 PIDS="$DPID"
 
 export RX3_HOME="$H" RX3_ROOT="$R" RX3_USERHOME="$BASE" RX3_ALLOW_SYSTEM_USER=1
-export RX3_FB="$RUN/panel.fb" RX3_ROTATE=0
+export RX3_FB="$RUN/panel.fb" RX3_ROTATE=0 RX3_FIT="$FIT" PCFAKE_TOUCH="$TOUCH"
 LD_PRELOAD="$RUN/pcfake.so" FAKEFB_PATH="$RUN/panel.fb" \
     "$B/rx3-fb-present" "$R/dev/fb0" "$RUN/panel.fb" >"$RUN/present.log" 2>&1 &
 PIDS="$PIDS $!"

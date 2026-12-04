@@ -48,6 +48,10 @@ muito melhor que no nosso) e trazer para ele, do nosso `~/rbpi4b-flx4`:
 sh ~/rx3-mikayla/pc/run.sh               # painel 800x480 (o 7" dela)
 sh ~/rx3-mikayla/pc/run.sh --size 1024x600   # o painel do usuário
 sh ~/rx3-mikayla/pc/run.sh --usb DIR | --no-usb
+sh ~/rx3-mikayla/pc/run.sh --size 1024x600 --fit --touch mt   # proporção 16:10, touch USB multitouch
+RX3_TOUCH_SWAP_XY=1 sh ~/rx3-mikayla/pc/run.sh --size 1024x600 --fit --touch mt-swap
+sh ~/rx3-mikayla/pc/build-hostbin.sh     # recompila presenter/touch-bridge do PC depois de mexer em handoff/
+gcc -O2 -Wall -Wno-misleading-indentation -Wno-unused-function -o /tmp/test-layout pc/test-layout.c -lm && /tmp/test-layout
 ```
 
 Funciona: imagem, DDJ-FLX4 (bridge rawmidi dela, LEDs e VU acendem), mouse como touch,
