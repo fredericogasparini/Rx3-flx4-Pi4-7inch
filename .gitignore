@@ -1,24 +1,26 @@
-# Pioneer firmware and vendor material — never commit these.
-# See README.md "Firmware is not included" for how to recover them locally.
-rx3-handoff/extracted/
-rx3-handoff/pi-runtime/
-rx3-handoff/firmware/
-rx3-handoff/*.UPD
-rx3-handoff/XDJ-RX3_*.zip
-rx3-handoff/official-source-*.zip
-rx3-handoff/rbp
-rx3-handoff/rbp-pi
-rx3-handoff/aes256.key
+# Pioneer firmware and vendor material — never commit these (adapted from mikayla-fox's .gitignore).
+handoff/extracted/
+handoff/pi-runtime/
+handoff/firmware/
+handoff/*.UPD
+handoff/XDJ-RX3_*.zip
+handoff/official-source-*.zip
+handoff/rbp
+handoff/rbp-pi
+handoff/aes256.key
+handoff/runtime-symlinks.json
 
-# Build output and local artefacts
-rx3-handoff/build/
-rx3-handoff/__pycache__/
-host/bin/
+# Generated on this PC: the chroot (contains the player), the stick copy, run logs, built helpers
+rootfs/
+usb-cow/
+run/
+hostbin/
+handoff/build/
+__pycache__/
 *.o
 *.so
 *.log
-*.png
-.DS_Store
+
 # per-machine settings
-rx3-handoff/rx3.conf
-rx3-handoff/rx3-display.conf
+handoff/rx3.conf
+handoff/rx3-display.conf
