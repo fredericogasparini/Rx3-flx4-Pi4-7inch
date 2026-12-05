@@ -74,7 +74,8 @@ MIXER_NOTES = {0x46: ('load', 1), 0x47: ('load', 2), 0x41: ('rotary_press', 0), 
 DECK_CC_14 = {0x00: 'tempo'}                       # MSB 0x00 + LSB 0x20 (14-bit)
 DECK_CC = {0x04: 'trim', 0x07: 'eqh', 0x0B: 'eqm', 0x0F: 'eql', 0x13: 'fader'}
 MASTER_CC = {0x1F: 'cross', 0x0C: 'hpmix', 0x0D: 'hplv', 0x08: 'masterlv'}
-JOG_CC = {0x21: 'bend', 0x22: 'scratch', 0x23: 'bend', 0x29: 'search'}
+JOG_CC = {0x21: 'bend', 0x22: 'scratch', 0x23: 'bend'}
+SEARCH_JOG_CC = (0x26, 0x29)                       # SHIFT + jog (side, top): SEARCH << / >>
 
 msb = {}
 rotary_forwarding = [False]    # browse knob: did the matching press go to the firmware's select key?
@@ -90,11 +91,23 @@ jog_pos = {1: 0, 2: 0}
 def jog_stop(deck):
     if jog_active[deck]: jog_active[deck] = False; send(K['jog'], 4, deck, 0, 0.0, jog_pos[deck])
 def jog_moved(deck): jog_last[deck] = time.time(); jog_active[deck] = True
+# SHIFT + jog = the RX3's SEARCH << / >> buttons, held while the wheel turns: turning forward holds SEARCH >>, back
+# SEARCH <<; a change of direction swaps them, and the button is let go once the wheel has rested for SEARCH_IDLE s.
+SEARCH_IDLE = 0.15
+search_dir = {1: 0, 2: 0}; search_last = {1: 0.0, 2: 0.0}
+def search_set(deck, d):
+    if search_dir[deck] == d: return
+    if search_dir[deck]: press(K['searchfwd' if search_dir[deck] > 0 else 'searchrev'], deck, False)
+    search_dir[deck] = d
+    if d: press(K['searchfwd' if d > 0 else 'searchrev'], deck, True)
+def search_tick(deck, delta):
+    if delta: search_set(deck, 1 if delta > 0 else -1); search_last[deck] = time.time()
 def jog_watchdog():
     while True:
         time.sleep(0.03); now = time.time()
         for d in (1, 2):
             if jog_active[d] and now - jog_last[d] > 0.08: jog_stop(d)
+            if search_dir[d] and now - search_last[d] > SEARCH_IDLE: search_set(d, 0)
 threading.Thread(target=jog_watchdog, daemon=True).start()
 jog_scale = float(os.environ.get('RX3_JOG_SCALE', '1'))
 
@@ -269,10 +282,10 @@ def cc(status, c, v):
             send(K['tempo'], 5, deck, 0, (val - 0.5) * 2.0); return   # op 5 only
         if c in DECK_CC: analog(K[DECK_CC[c]], deck, v / 127.0); return
         if c in (0x24, 0x27, 0x2B, 0x2F, 0x33): return   # LSB echoes of the knobs, ignore
+        if c in SEARCH_JOG_CC: search_tick(deck, v - 64); return
         if c in JOG_CC:
             delta = v - 64                  # the controller sends 64 +/- ticks
             jog_pos[deck] = (jog_pos[deck] + round(delta * JOG_PULSES_PER_TICK * jog_scale)) & 0xFFFF
-            if c == 0x29: delta *= 10
             if ctl_id == 'flx4' and not jog_active[deck]:
                 send(0xFFFC, 0, deck)
             send(K['jog'], 4, deck, int(delta * jog_scale), float(delta), jog_pos[deck]); jog_moved(deck); return
