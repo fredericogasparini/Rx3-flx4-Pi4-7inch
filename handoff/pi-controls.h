@@ -1,66 +1,43 @@
-/* RX3_TOP_BUTTONS_V3: trial, reversible */
-/* RX3_TOP_BUTTONS_V1: trial, reversible */
 #ifndef PI_CONTROLS_H
 #define PI_CONTROLS_H
 /* Shared geometry and controls for the presenter (fb-present.c) and the touch bridge (touch-bridge.c).
-   7-inch layout: the complete 1280x800 firmware picture fills the area below
-   six top-row buttons on the original 800x480 Raspberry Pi display.
-   Everything else (deck faders, master/headphone levels, crossfader, cue buttons, browse/load/play keys)
-   lives on the DDJ-FLX4 or on the firmware's own touch UI. */
+   The complete 1280x800 firmware picture fills the panel; the touch buttons standing in for RX3 hardware (SOURCE,
+   BROWSE, ..., USB STOP, power) are drawn into the firmware picture itself, in places the firmware leaves empty (the
+   in-frame UI below). Everything else (deck faders, levels, crossfader, cue buttons, browse/load/play keys) lives on
+   the DDJ-FLX4 or on the firmware's own touch UI. */
 /* Override at build time: gcc -DRX3_ROOT_PATH='"/home/you/rx3-rootfs"' ... (install.sh does this). */
 #ifndef RX3_ROOT_PATH
 #define RX3_ROOT_PATH "/home/rx3/rx3-rootfs"
 #endif
+#include <stdlib.h>
+#include <string.h>
+#include <stdio.h>
 #define UI_STATE RX3_ROOT_PATH "/dev/rx3-ui-state"
 #define UI_CONTROL RX3_ROOT_PATH "/dev/rx3-control"
 #define FW_W 1280
 #define FW_H 800
 struct command {int key,operation,channel,value;float analog;int extra;};
-/* level[] and headphone_cue are unused since the on-screen mixer went; kept so the state file layout is unchanged. */
-struct ui_state {unsigned magic;float level[6];unsigned pressed;unsigned headphone_cue;int cursor_x,cursor_y,cursor_visible;unsigned shutdown_show,shutdown_progress;};
-struct button {const char *label,*sub;int key,channel;unsigned color;};
-#define NBUTTONS 6
-static const struct button buttons[NBUTTONS]={
- {"SOURCE",0,0x201,0,0x08699c},
- {"BROWSE",0,0x202,0,0x08699c},
- {"USB1",0,0x8002,1,0x7a2f2f},
- {"USB2",0,0x8002,2,0x7a2f2f},
- {"SEARCH",0,-1,0,0x08699c},
- {"POWER",0,-2,0,0x08699c}
-};
-/* RX3 top-row v3: full-width display with independent horizontal/vertical
-   scaling. Keep the entire 1280x800 firmware frame visible without cropping.
-   7-inch aspect ratio differs from firmware so FIT-to-area stretches modestly. */
-struct layout {int W,H,rot,LW,LH,col,cx,cy,cw,ch;double s,sx,sy;struct {int x,y,w,h;} btn[NBUTTONS],status;};
+/* Shared between the touch bridge (writes) and the presenter (draws). level[], headphone_cue and shutdown_show are
+   unused leftovers kept in place. pressed: bit per in-frame UI item (UI_*) under a finger; shutdown_progress: 0-100
+   of the hold on EJECT or POWER OFF; ui_nav: the last top-bar button tapped (UI_SOURCE..UI_SEARCH, or -1). */
+struct ui_state {unsigned magic;float level[6];unsigned pressed;unsigned headphone_cue;int cursor_x,cursor_y,cursor_visible;unsigned shutdown_show,shutdown_progress;int ui_nav;};
+struct layout {int W,H,rot,LW,LH,cx,cy,cw,ch,nx,nw;double s,sx,sy;};   /* nx,nw: the side button column (nw 0: none) */
 static struct layout make_layout(int W,int H,int rot){
  struct layout L;L.W=W;L.H=H;L.rot=rot;
  int sideways=rot==90||rot==270;L.LW=sideways?H:W;L.LH=sideways?W:H;
- L.col=L.LW/10;
- /* Shorter, more hardware-like button rail. */
- int top=L.LH/12;if(top<42)top=42;if(top>70)top=70;
- int margin=L.LW/68;if(margin<6)margin=6;
- int gap=L.LW/120;if(gap<4)gap=4;
- int bw=(L.LW-2*margin-5*gap)/NBUTTONS;
- int bh=top*68/100;if(bh<25)bh=25;
- for(int i=0;i<NBUTTONS;i++){
-  L.btn[i].x=margin+i*(bw+gap);L.btn[i].y=(top-bh)/2;
-  L.btn[i].w=bw;L.btn[i].h=bh;
- }
- /* Fill available viewport, preserving all edges and all screen content. */
- int xmargin=L.LW/120;if(xmargin<3)xmargin=3;
- int bottom=L.LH/140;if(bottom<3)bottom=3;
- L.cx=xmargin;L.cy=top;
- L.cw=L.LW-2*xmargin;L.ch=L.LH-top-bottom;
- /* RX3_FIT=fit keeps the firmware's 16:10 shape: the largest picture that fits the same area, centred, with
-    the spare width left as plain side columns (1024x600: 874x546 at 75,50). Unset or "stretch": the above. */
+ L.cx=0;L.cy=0;L.cw=L.LW;L.ch=L.LH;L.nx=L.nw=0;
+ /* RX3_FIT=fit keeps the firmware's 16:10 shape: the largest picture that fits, centred, with the spare width (or
+    height) left black (1024x600: 960x600 at 32,0). Unset or "stretch": the whole panel. */
  {const char*e=getenv("RX3_FIT");
   if(e&&!strcmp(e,"fit")){double s=(double)L.cw/FW_W;if((double)L.ch/FW_H<s)s=(double)L.ch/FW_H;
    int w=(int)(FW_W*s+0.5),h=(int)(FW_H*s+0.5);if(w>L.cw)w=L.cw;if(h>L.ch)h=L.ch;
-   L.cx=(L.LW-w)/2;L.cy=top+(L.ch-h)/2;L.cw=w;L.ch=h;}
+   L.cx=(L.LW-w)/2;L.cy=(L.LH-h)/2;L.cw=w;L.ch=h;
+   /* Spare width of 48 px or more (1024x600: 64): the picture moves to the left edge and the spare width on the
+      right becomes the button column, drawn at the panel's own resolution (see "Side column" below). */
+   if(L.LW-w>=48){L.cx=0;L.nx=w;L.nw=L.LW-w;}}
   else if(e&&*e&&strcmp(e,"stretch"))fprintf(stderr,"RX3_FIT=%s ignored: use fit or stretch\n",e);}
  L.sx=(double)L.cw/FW_W;L.sy=(double)L.ch/FW_H;
  L.s=L.sx; /* only for existing diagnostics; sampling uses sx / sy */
- L.status.x=0;L.status.y=L.LH+10;L.status.w=0;L.status.h=0;
  return L;
 }
 /* Panel pixel -> logical pixel (rotation only; the canvas covers the whole panel). */
@@ -84,37 +61,6 @@ static int logical_to_firmware(const struct layout*L,int lx,int ly,int*fwx,int*f
  int x=(int)((lx-L->cx)/L->sx),y=(int)((ly-L->cy)/L->sy);
  if(x<0)x=0;if(x>FW_W-1)x=FW_W-1;if(y<0)y=0;if(y>FW_H-1)y=FW_H-1;*fwx=x;*fwy=y;
  return lx>=L->cx&&lx<L->cx+L->cw&&ly>=L->cy&&ly<L->cy+L->ch;}
-static int button_at(const struct layout*L,int lx,int ly){
- for(int i=0;i<NBUTTONS;i++)if(lx>=L->btn[i].x&&lx<L->btn[i].x+L->btn[i].w&&ly>=L->btn[i].y&&ly<L->btn[i].y+L->btn[i].h)return i;return -1;}
-/* SOURCE-screen shutdown test overlay. Firmware coordinates keep its location
-   consistent with every existing panel size and rotation. */
-#define RX3_POWER_X 805
-#define RX3_POWER_Y 608
-#define RX3_POWER_W 365
-#define RX3_POWER_H 59
-#define RX3_POWER_HOLD_MS 3000
-/* v3: SOURCE page fingerprint obtained from *read-only numeric* measurements
-   on the real Pi 4 (firmware 1.19, native 1280 x 800 BGRX framebuffer).
-   SOURCE stays constant while idle. Navigating with FLX4 changes the title
-   and removes the MY SETTINGS caption. Check BOTH regions independently.
-   On any unexpected screen or missing framebuffer, fail closed (no button).
-   Detection is entirely host-side; no Pioneer firmware code is changed. */
-static int rx3_source_screen_visible(const unsigned char *fb){
- if(!fb)return 0;
- int head=0,settings=0;
- for(int y=30;y<88;y+=2)for(int x=12;x<188;x+=2){
-  const unsigned char *p=fb+((size_t)y*FW_W+x)*4;
-  head+=(p[0]>140&&p[1]>140&&p[2]>110);
- }
- for(int y=510;y<620;y+=4)for(int x=745;x<1255;x+=4){
-  const unsigned char *p=fb+((size_t)y*FW_W+x)*4;
-  settings+=(p[0]>140&&p[1]>140&&p[2]>110);
- }
- /* Measured SOURCE 105 / 112; hardware BROWSE 187 / 0.
-    Use tolerance for slight rendering differences, never a match solely
-    on the title or an arbitrary "learned" screen. */
- return head>=70&&head<=150&&settings>=70&&settings<=175;
-}
 /* Deck screen: the same two stable label regions controller-bridge.py's deck_showing() reads ("TRACK" in each
    deck's bottom panel; measured on firmware 1.19: deck 75/75 lit pixels, library 204/0). */
 static int rx3_deck_screen_visible(const unsigned char *fb){
@@ -146,14 +92,107 @@ static int rx3_deck_quantize_slot_empty(const unsigned char *fb,int deck){
  for(int y=y0;y<y0+h;y++)for(int x=x0;x<x0+w;x++){const unsigned char *p=fb+((size_t)y*FW_W+x)*4;n+=p[0]>48||p[1]>48||p[2]>48;}
  return n<10;
 }
-static void power_rect(const struct layout *L,int *x,int *y,int *w,int *h){
- *x=L->cx+(int)(RX3_POWER_X*L->sx);*y=L->cy+(int)(RX3_POWER_Y*L->sy);
- *w=(int)(RX3_POWER_W*L->sx);*h=(int)(RX3_POWER_H*L->sy);
+/* ---- In-frame touch UI (after wilfredilagan/full-touch-ui-xdj-rx3, MIT) ----
+   The presenter draws these into its copy of the firmware frame before scaling (so they scale with the picture, in
+   the RX3's own flat style), and the touch bridge takes the touches on them instead of passing them to the firmware.
+   Geometry in firmware pixels. Which screen is up comes from the frame's own pixels (measured on firmware 1.19):
+   - top bar: SOURCE, BROWSE, TAG LIST, PLAYLIST, SEARCH as icons, in the header strip every screen leaves empty
+     between its title (or the deck screen's REMAIN timer) and the recording timer; the button of the screen that is
+     up has the RX3's selection blue. On the SEARCH screen the search field takes the header, so the same buttons
+     stand in a column under the SEARCH tab instead.
+   - EJECT: SOURCE screen, under MY SETTINGS MENU, for the highlighted stick; held 2 s like the RX3's USB STOP.
+   - POWER OFF: UTILITY screen header; held 3 s, then the Pi shuts down cleanly. */
+enum {SCR_OTHER,SCR_DECK,SCR_BROWSE,SCR_SEARCH,SCR_SOURCE,SCR_UTILITY,SCR_SHORTCUT};
+enum {UI_SOURCE,UI_BROWSE,UI_TAGLIST,UI_PLAYLIST,UI_SEARCH,UI_NAV,UI_EJECT=UI_NAV,UI_POWER,UI_MENU,UI_SHORTCUT,UI_ITEMS};
+static const int ui_nav_key[UI_NAV]={0x201,0x202,0x203,0x204,0x205};
+#define UI_BAR_W 52
+#define UI_BAR_H 36
+#define UI_BAR_GAP 4
+#define UI_BAR_RIGHT 956          /* the browse screens' recording timer starts at ~965 */
+#define UI_BAR_Y 6
+#define UI_COL_X 6                /* SEARCH screen: column under the SEARCH tab, which ends at y 120 */
+#define UI_COL_Y 128
+#define UI_COL_W 88
+#define UI_COL_H 48
+#define UI_COL_STEP 54
+#define UI_EJECT_HOLD_MS 2000
+#define UI_POWER_HOLD_MS 3000
+static const unsigned char *ui_px(const unsigned char *fb,int x,int y){return fb+((size_t)y*FW_W+x)*4;}
+static int ui_grey(const unsigned char *p,int v,int tol){return abs(p[0]-v)<=tol&&abs(p[1]-v)<=tol&&abs(p[2]-v)<=tol;}
+static int ui_count(const unsigned char *fb,int x0,int y0,int x1,int y1,int white){
+ int n=0;for(int y=y0;y<y1;y+=2)for(int x=x0;x<x1;x+=2){const unsigned char *p=ui_px(fb,x,y);
+  n+=white?(p[0]>170&&p[1]>170&&p[2]>170):(p[0]<8&&p[1]<8&&p[2]<8);}
+ return n;}
+/* Header at (800,25): the browse screens paint it (24,24,24), the others leave it black. Then: a black search field
+   (140..700 x 10..42) makes it SEARCH; the deck (and INFO) screen has its TRACK labels; SOURCE, UTILITY and SHORTCUT
+   differ in the header pixel at (50,25) (255 / 148 / 148) and in the size of their white title (measured 119 / 87 /
+   147 lit samples; the deck's REMAIN label gives 86, hence the deck test first). */
+static int rx3_screen(const unsigned char *fb){
+ if(!fb)return SCR_OTHER;
+ const unsigned char *h=ui_px(fb,800,25);
+ if(ui_grey(h,24,3))return ui_count(fb,140,10,700,42,0)>3000?SCR_SEARCH:SCR_BROWSE;
+ if(rx3_deck_screen_visible(fb))return SCR_DECK;
+ if(!ui_grey(h,0,6))return SCR_OTHER;
+ const unsigned char *t=ui_px(fb,50,25);int title=ui_count(fb,0,8,300,44,1);
+ if(ui_grey(t,255,6)&&title>=105&&title<=135)return SCR_SOURCE;
+ if(ui_grey(t,149,8)){if(title>=75&&title<=100)return SCR_UTILITY;if(title>=136&&title<=165)return SCR_SHORTCUT;}
+ return SCR_OTHER;
 }
-static int power_at(const struct layout *L,int lx,int ly){
- int x,y,w,h;power_rect(L,&x,&y,&w,&h);
- return lx>=x&&lx<x+w&&ly>=y&&ly<y+h;
+/* Top-bar button i (UI_SOURCE..UI_SEARCH) on a screen; 0 where the bar is not shown. */
+static int ui_nav_rect(int screen,int i,int *x,int *y,int *w,int *h){
+ if(i<0||i>=UI_NAV||screen==SCR_OTHER)return 0;
+ if(screen==SCR_SEARCH){*x=UI_COL_X;*y=UI_COL_Y+i*UI_COL_STEP;*w=UI_COL_W;*h=UI_COL_H;return 1;}
+ *w=UI_BAR_W;*h=UI_BAR_H;*y=UI_BAR_Y;*x=UI_BAR_RIGHT-UI_NAV*UI_BAR_W-(UI_NAV-1)*UI_BAR_GAP+i*(UI_BAR_W+UI_BAR_GAP);return 1;
 }
+/* The button lit as "this screen is up": the screen's own, or, on the browse screens (where BROWSE, TAG LIST and
+   PLAYLIST all land), the last of those three tapped. */
+static int ui_nav_active(int screen,int last){
+ if(screen==SCR_SOURCE)return UI_SOURCE;
+ if(screen==SCR_SEARCH)return UI_SEARCH;
+ if(screen==SCR_BROWSE)return last==UI_TAGLIST||last==UI_PLAYLIST?last:UI_BROWSE;
+ if(screen==SCR_UTILITY)return UI_MENU;
+ if(screen==SCR_SHORTCUT)return UI_SHORTCUT;
+ return -1;
+}
+/* SOURCE screen: device rows of 92 px from y 100; the highlighted one is the selection blue (0,125,231). Returns the
+   row (0, 1) or -1. The stick in a row is the row-th present one of usb1, usb2 (present: a label file from
+   usb-attach.sh), the order the firmware lists them in. */
+static int ui_source_row(const unsigned char *fb){
+ if(!fb)return -1;
+ for(int r=0;r<2;r++){const unsigned char *p=ui_px(fb,300,145+92*r);if(p[2]<20&&p[1]>100&&p[1]<150&&p[0]>200)return r;}
+ return -1;
+}
+/* USB slot (1, 2) shown in a SOURCE row, from which of <chroot>/tmp/rx3-labels/usb1, usb2 exist; 0 for none. */
+static int ui_row_slot(int row){
+ if(row<0)return 0;int n=0;
+ for(int s=1;s<=2;s++){char p[160];snprintf(p,sizeof p,RX3_ROOT_PATH "/tmp/rx3-labels/usb%d",s);FILE *f=fopen(p,"r");
+  if(!f)continue;fclose(f);if(n++==row)return s;}
+ return 0;
+}
+static void ui_eject_rect(int *x,int *y,int *w,int *h){*x=756;*y=604;*w=504;*h=60;}
+static void ui_power_rect(int *x,int *y,int *w,int *h){*x=1040;*y=UI_BAR_Y;*w=230;*h=UI_BAR_H;}
+/* The in-frame item at a firmware point on a screen (UI_*), or -1. eject_slot: the stick EJECT acts on (0 = none);
+   bar: 0 when the side column carries the top-bar buttons instead. */
+static int ui_item_at(int screen,int eject_slot,int bar,int fx,int fy){
+ int x,y,w,h;
+ if(bar)for(int i=0;i<UI_NAV;i++)if(ui_nav_rect(screen,i,&x,&y,&w,&h)&&fx>=x&&fx<x+w&&fy>=y&&fy<y+h)return i;
+ if(screen==SCR_SOURCE&&eject_slot){ui_eject_rect(&x,&y,&w,&h);if(fx>=x&&fx<x+w&&fy>=y&&fy<y+h)return UI_EJECT;}
+ if(screen==SCR_UTILITY){ui_power_rect(&x,&y,&w,&h);if(fx>=x&&fx<x+w&&fy>=y&&fy<y+h)return UI_POWER;}
+ return -1;
+}
+/* ---- Side column: where the panel has spare width (layout nw > 0), the buttons stand in a column right of the
+   picture, drawn by the presenter at the panel's resolution: the top bar's five plus MENU (held: UTILITY, the
+   firmware times it) and SHORTCUT. Same style and selection blue as the in-frame UI. Logical pixels. */
+#define UI_COL_N 7
+static const int ui_col_item[UI_COL_N]={UI_SOURCE,UI_BROWSE,UI_TAGLIST,UI_PLAYLIST,UI_SEARCH,UI_MENU,UI_SHORTCUT};
+static int ui_col_rect(const struct layout *L,int k,int *x,int *y,int *w,int *h){
+ if(!L->nw||k<0||k>=UI_COL_N)return 0;
+ int bw=L->nw-14;if(bw>56)bw=56;int bh=L->LH*62/600;if(bh>bw*5/4+8)bh=bw*5/4+8;
+ int gap=(L->LH-UI_COL_N*bh)/(UI_COL_N+1);             /* even spacing, top and bottom included */
+ *w=bw;*h=bh;*x=L->nx+(L->nw-bw)/2;*y=gap+k*(bh+gap);return 1;}
+static int ui_col_at(const struct layout *L,int lx,int ly){
+ int x,y,w,h;for(int k=0;k<UI_COL_N;k++)if(ui_col_rect(L,k,&x,&y,&w,&h)&&lx>=x&&lx<x+w&&ly>=y&&ly<y+h)return ui_col_item[k];
+ return -1;}
 /* RX3_ROTATE picks the rotation (0/90/180/270, clockwise); otherwise portrait panels get 90, landscape 0. */
 static int rotation_for(int W,int H){const char*e=getenv("RX3_ROTATE");
  if(e&&*e){int r=atoi(e);if(r==0||r==90||r==180||r==270)return r;fprintf(stderr,"RX3_ROTATE=%s ignored: use 0, 90, 180 or 270\n",e);}

@@ -45,131 +45,17 @@ static unsigned char *fb_mem;static size_t fb_size;
    panel on the way out; async-signal-safe (no libc calls beyond the plain memory fill and _exit). */
 static void blank_and_exit(int sig){(void)sig;if(fb_mem&&fb_size)for(size_t i=0;i<fb_size;i++)fb_mem[i]=0;_exit(0);}
 static void box(int x,int y,int w,int h,uint32_t c){for(int yy=y;yy<y+h;yy++)for(int xx=x;xx<x+w;xx++)if(xx>=0&&xx<L.LW&&yy>=0&&yy<L.LH)chrome[yy*L.LW+xx]=c;}
-static void label_into(uint32_t *dst,int cx,int cy,const char *s,int size,uint32_t c);
-static void label(int cx,int cy,const char *s,int size,uint32_t c){label_into(chrome,cx,cy,s,size,c);}
-static void label_into(uint32_t *dst,int cx,int cy,const char *s,int size,uint32_t c){
+/* Text centred on (cx,cy) into any 32-bit image (stride and size in pixels). */
+static void text_into(uint32_t *dst,int stride,int dw,int dh,int cx,int cy,const char *s,int size,uint32_t c){
  FT_Set_Pixel_Sizes(face,0,size);int w=0;for(const char*p=s;*p;p++){FT_Load_Char(face,(unsigned char)*p,FT_LOAD_RENDER);w+=face->glyph->advance.x>>6;}
  int x=cx-w/2;for(const char*p=s;*p;p++){if(FT_Load_Char(face,(unsigned char)*p,FT_LOAD_RENDER))continue;FT_GlyphSlot g=face->glyph;
  for(unsigned y=0;y<g->bitmap.rows;y++)for(unsigned i=0;i<g->bitmap.width;i++){
  int px=x+g->bitmap_left+i,py=cy+size/3-g->bitmap_top+y;unsigned a=g->bitmap.buffer[y*g->bitmap.pitch+i];
- if(px<0||px>=L.LW||py<0||py>=L.LH||!a)continue;uint32_t old=dst[py*L.LW+px],v=0;
- for(int k=0;k<3;k++){unsigned shift=k*8;v|=((((c>>shift)&255)*a+((old>>shift)&255)*(255-a))/255)<<shift;}dst[py*L.LW+px]=v;
+ if(px<0||px>=dw||py<0||py>=dh||!a)continue;uint32_t old=dst[(size_t)py*stride+px],v=0;
+ for(int k=0;k<3;k++){unsigned shift=k*8;v|=((((c>>shift)&255)*a+((old>>shift)&255)*(255-a))/255)<<shift;}dst[(size_t)py*stride+px]=v;
  }x+=g->advance.x>>6;}
 }
-/* Stick names for the USB STOP buttons: usb-attach.sh writes each slot's volume label to <chroot>/tmp/rx3-labels/usbN
-   (the firmware's own SOURCE screen shows slot names only). */
-static char stick[2][24];
-static int read_sticks(void){
- int changed=0;
- for(int n=0;n<2;n++){char path[128],buf[24]={0};snprintf(path,sizeof path,RX3_ROOT_PATH "/tmp/rx3-labels/usb%d",n+1);
-  FILE *f=fopen(path,"r");if(f){if(!fgets(buf,sizeof buf,f))buf[0]=0;fclose(f);}
-  buf[strcspn(buf,"\r\n")]=0;if(strcmp(buf,stick[n])){strcpy(stick[n],buf);changed=1;}}
- return changed;
-}
-/* RX3 v6: layered keycap with pronounced satin-silver bevel, gradual
-   graphite face fade, soft crown reflection and inset lower shadow.
-   Draw ONLY into the existing chrome button rectangle. No geometry changes. */
-static void drawbutton(int i,int down){
- const struct button *b=&buttons[i];
- int x=L.btn[i].x,y=L.btn[i].y,w=L.btn[i].w,h=L.btn[i].h;
- if(w<28||h<22)return;
- int rad=5;
- for(int yy=0;yy<h;yy++)for(int xx=0;xx<w;xx++){
-  int dx=0,dy=0;
-  if(xx<rad)dx=rad-xx;else if(xx>w-1-rad)dx=xx-(w-1-rad);
-  if(yy<rad)dy=rad-yy;else if(yy>h-1-rad)dy=yy-(h-1-rad);
-  if(dx*dx+dy*dy>rad*rad)continue;
-  int edge=xx<3||xx>=w-3;
-  int inner=xx>=5&&xx<w-5;
-  uint32_t c;
-  if(yy>=h-3){c=0x020304;} /* physical drop-shadow, 3 px */
-  else if(yy==0){c=0x20262c;}
-  else if(yy==1){c=down?0x565d64:0x9da5ac;} /* bright metallic crown */
-  else if(yy==2){c=down?0x727a81:0xd5dade;} /* broad silver lip */
-  else if(yy==3){c=down?0x48515b:0x858f99;} /* curved bevel shading */
-  else if(yy==4){c=down?0x252d37:0x535e67;}
-  else if(yy==h-4){c=0x080b0f;} /* bottom edge */
-  else if(yy==h-5){c=down?0x121820:0x2b3036;} /* lower rim */
-  else {
-   /* Multi-stop vertical fade. Body is visibly lighter near its crown,
-      then slowly falls to a near-black lower face. */
-   int face_top=down?38:76;
-   int face_bottom=down?20:19;
-   int t=yy-5,span=h-11;if(span<1)span=1;
-   int v=face_top-(face_top-face_bottom)*t/span;
-   /* soft glass-like reflection across the upper third */
-   if(!down&&yy<h/2){int shine=(h/2-yy)*12/(h/2>0?h/2:1);v+=shine;}
-   /* center subtly lighter; bevelled sides darken the face */
-   if(edge)v=v*54/100;else if(!inner)v=v*75/100;
-   if(v<10)v=10;if(v>105)v=105;
-   c=(uint32_t)(((v+1)<<16)|((v+3)<<8)|(v+6));
-  }
-  /* Moulded side bevel, subtle rather than bright cyan. */
-  if(yy>=5&&yy<h-5){
-   if(xx==2)c=down?0x1e2832:0x535b62;
-   else if(xx==w-3)c=down?0x12181d:0x343e47;
-   else if(xx==3)c=down?0x252d35:0x626d77;
-  }
-  chrome[(size_t)(y+yy)*L.LW+(x+xx)]=c;
- }
- /* A narrow cool-white reflection stays inside the rounded moulding. */
- box(x+9,y+2,w-18,1,down?0x929da5:0xe0e4e6);
- /* Indented lower rim: separates face from its shadow. */
- box(x+7,y+h-5,w-14,1,down?0x131b24:0x252a30);
- int fs=h*37/100;if(fs<10)fs=10;if(fs>19)fs=19;
- label(x+w/2,y+(h-4)/2+1,b->label,fs,down?0xa2c9df:0x91b7d4);
-}
-/* v7: existing button holds are unchanged; this is only a visual timer.
-   Pressed state is supplied by the existing touch bridge. By deriving time in
-   the presenter, we avoid changing the shared-memory ABI or any input actions. */
-static void v7_hold_fill(int i,int percent){
- if(percent<=0 || (i!=2 && i!=3 && i!=5))return;
- if(percent>100)percent=100;
- const int x=L.btn[i].x,y=L.btn[i].y,w=L.btn[i].w,h=L.btn[i].h;
- if(w<28||h<22)return;
- const int bx=x+5,by=y+6,bw=w-10,bh=h-12;
- int painted=bw*percent/100;
- if(painted<1)painted=1;
- for(int yy=0;yy<bh;yy++){
-  /* The cool sapphire progress surface is illuminated near its top and fades
-     gently into navy at the bottom, preserving a physical, non-neon appearance. */
-  int r=26+(bh-yy)*25/bh;
-  int g=74+(bh-yy)*55/bh;
-  int b=112+(bh-yy)*65/bh;
-  for(int xx=0;xx<painted;xx++){
-   uint32_t *p=&chrome[(size_t)(by+yy)*L.LW+bx+xx];
-   uint32_t o=*p;
-   /* Blend the progress tint with the underlying charcoal material. */
-   int rr=(((o>>16)&255)*27+r*73)/100;
-   int gg=(((o>>8)&255)*27+g*73)/100;
-   int bb=((o&255)*27+b*73)/100;
-   *p=(uint32_t)((rr<<16)|(gg<<8)|bb);
-  }
-  /* A crisp moving front, subtly brighter than the filled surface. */
-  if(painted<bw){
-   uint32_t *edge=&chrome[(size_t)(by+yy)*L.LW+bx+painted-1];
-   *edge=0x9cc5df;
-  }
- }
- /* Restore the legend so it stays perfectly readable during the hold. */
- int fs=h*37/100;if(fs<10)fs=10;if(fs>19)fs=19;
- label(x+w/2,y+(h-4)/2+1,buttons[i].label,fs,0xe2edf5);
-}
-/* Status strip under the buttons: SoC temperature, red with "HOT" once the Pi 5 throttles (85 C), and LOW POWER when
-   the firmware reports under-voltage (hwmon rpi_volt). */
-static char status_text[32];static unsigned status_color;static char volt_alarm[160];
-static int read_status(void){
- int mc=0;{FILE *tz=fopen("/sys/class/thermal/thermal_zone0/temp","r");if(tz){if(fscanf(tz,"%d",&mc)!=1)mc=0;fclose(tz);}}
- int low=0;if(volt_alarm[0]){FILE *v=fopen(volt_alarm,"r");if(v){if(fscanf(v,"%d",&low)!=1)low=0;fclose(v);}}
- char t[32];unsigned c;
- if(low){snprintf(t,sizeof t,"LOW POWER");c=0xff5a4f;}
- else if(mc>=84000){snprintf(t,sizeof t,"HOT %d\xb0" "C",mc/1000);c=0xff5a4f;}
- else{snprintf(t,sizeof t,"%d\xb0" "C",mc/1000);c=mc>=78000?0xffa040:0x8796a3;}
- if(!strcmp(t,status_text)&&c==status_color)return 0;
- strcpy(status_text,t);status_color=c;return 1;
-}
-static void drawstatus(void){int fs=L.col/9;if(fs<10)fs=10;box(L.status.x,L.status.y,L.status.w,L.status.h,0x101820);
- label(L.status.x+L.status.w/2,L.status.y+L.status.h/2,status_text,fs,status_color);}
+static void label_into(uint32_t *dst,int cx,int cy,const char *s,int size,uint32_t c){text_into(dst,L.LW,L.LW,L.LH,cx,cy,s,size,c);}
 static long now_us(void){struct timespec t;clock_gettime(CLOCK_MONOTONIC,&t);return t.tv_sec*1000000L+t.tv_nsec/1000;}
 /* Bilinear sampling tables: for each content column/row, the source coordinate and the 8-bit weight of the next one. */
 static int *sx0,*fx,*sy0,*fy;
@@ -310,6 +196,105 @@ static void deck_quantize_draw(void){
   int size=(int)(13*L.sy+0.5);if(size<7)size=7;      /* the firmware's own label: caps ~9 px of 800 */
   label_into(canvas,L.cx+(int)((x+w/2)*L.sx),L.cy+(int)((y+12)*L.sy),"QUANTIZE",size,0x484848);}
 }
+/* ---- In-frame touch UI (pi-controls.h): drawn into comp, a copy of the firmware frame, which is what gets scaled.
+   prev stays the firmware's own picture (screen detection and the deck QUANTIZE placeholder read it); comp follows it
+   row for row and carries the buttons on top. Everything drawn is opaque, so redrawing over itself is harmless. */
+static uint32_t *comp;
+#define UI_FILL 0x393c39      /* the RX3's own button face (MY SETTINGS MENU) */
+#define UI_EDGE 0xcecbce      /* and its 1 px outline */
+#define UI_BLUE 0x007de7      /* its selection blue */
+#define UI_DOWN 0x5a5d5a      /* under a finger */
+#define UI_INK  0xebebeb
+static void fw_box(int x,int y,int w,int h,uint32_t c){
+ for(int yy=y;yy<y+h;yy++)if(yy>=0&&yy<FW_H)for(int xx=x;xx<x+w;xx++)if(xx>=0&&xx<FW_W)comp[(size_t)yy*FW_W+xx]=c;}
+static void fw_button(int x,int y,int w,int h,uint32_t face,int edge){
+ fw_box(x,y,w,h,face);
+ if(edge){fw_box(x,y,w,1,UI_EDGE);fw_box(x,y+h-1,w,1,UI_EDGE);fw_box(x,y,1,h,UI_EDGE);fw_box(x+w-1,y,1,h,UI_EDGE);}
+}
+/* Icons: shapes in a 40-unit box (centre 0,0, y down), rendered with 4x4 supersampling over the button face. */
+static double seg_d(double u,double v,double x0,double y0,double x1,double y1){
+ double dx=x1-x0,dy=y1-y0,t=((u-x0)*dx+(v-y0)*dy)/(dx*dx+dy*dy);if(t<0)t=0;if(t>1)t=1;
+ double ex=u-(x0+t*dx),ey=v-(y0+t*dy);return sqrt(ex*ex+ey*ey);}
+static int in_rect(double u,double v,double x0,double y0,double x1,double y1){return u>=x0&&u<=x1&&v>=y0&&v<=y1;}
+static int rect_line(double u,double v,double x0,double y0,double x1,double y1,double r){
+ return seg_d(u,v,x0,y0,x1,y0)<r||seg_d(u,v,x1,y0,x1,y1)<r||seg_d(u,v,x1,y1,x0,y1)<r||seg_d(u,v,x0,y1,x0,y0)<r;}
+static int icon_hit(int kind,double u,double v){
+ const double r=1.1;   /* half the stroke */
+ switch(kind){
+ case UI_SOURCE:   /* a USB stick */
+  return rect_line(u,v,-7,-3,7,12,r)||rect_line(u,v,-4,-11,4,-3,r)||in_rect(u,v,-2.2,-8.5,-0.6,-5.5)||in_rect(u,v,0.6,-8.5,2.2,-5.5);
+ case UI_BROWSE:   /* a list */
+  for(int i=0;i<4;i++){double y=-9+i*6;if(in_rect(u,v,-12,y-1.3,-9.4,y+1.3)||seg_d(u,v,-6,y,12,y)<r)return 1;}
+  return 0;
+ case UI_TAGLIST:  /* a tag */
+  return seg_d(u,v,-12,-8,3,-8)<r||seg_d(u,v,3,-8,11,0)<r||seg_d(u,v,11,0,3,8)<r||seg_d(u,v,3,8,-12,8)<r||seg_d(u,v,-12,8,-12,-8)<r||
+   fabs(sqrt((u-2)*(u-2)+v*v)-2.2)<r*0.9;
+ case UI_PLAYLIST: /* lines and a note */
+  for(int i=0;i<3;i++){double y=-8+i*6;if(seg_d(u,v,-12,y,i<2?1:-3,y)<r)return 1;}
+  return ((u-4)*(u-4))/9.0+((v-7.5)*(v-7.5))/6.25<=1||seg_d(u,v,6.6,7,6.6,-10)<r||seg_d(u,v,6.6,-10,11.5,-6.5)<r;
+ case UI_SEARCH:   /* a magnifier */
+  return fabs(sqrt((u+2.5)*(u+2.5)+(v+2.5)*(v+2.5))-6.8)<r||seg_d(u,v,2.6,2.6,10.5,10.5)<r*1.5;
+ case UI_MENU: {    /* a gear: eight teeth on a ring */
+  double d=sqrt(u*u+v*v),a=atan2(v,u),t=fmod(a+M_PI/8+4*M_PI,M_PI/4);
+  return d>=3.6&&(d<=8.2||(d<=11&&t>M_PI/16&&t<3*M_PI/16));}
+ case UI_SHORTCUT: { /* a lightning bolt */
+  static const double P[6][2]={{3,-12},{-7,2},{-0.5,2},{-3,12},{7,-2},{0.5,-2}};int in=0;
+  for(int i=0,j=5;i<6;j=i++)if(((P[i][1]>v)!=(P[j][1]>v))&&(u<(P[j][0]-P[i][0])*(v-P[i][1])/(P[j][1]-P[i][1])+P[i][0]))in=!in;
+  return in;}
+ }
+ return 0;
+}
+static uint32_t mix(uint32_t a,uint32_t b,int k16){   /* k16/16 of b over a */
+ uint32_t o=0;for(int s=0;s<24;s+=8){unsigned ca=(a>>s)&255,cb=(b>>s)&255;o|=((ca*(16-k16)+cb*k16)/16)<<s;}return o;}
+/* unit: pixels per icon unit (the icons span about 24 units). */
+static void icon_into(uint32_t *dst,int stride,int x,int y,int w,int h,int kind,uint32_t ink,uint32_t face,double unit){
+ for(int yy=1;yy<h-1;yy++)for(int xx=1;xx<w-1;xx++){int k=0;
+  for(int sy=0;sy<4;sy++)for(int sx=0;sx<4;sx++){double u=(xx+(sx+0.5)/4-w/2.0)/unit,v=(yy+(sy+0.5)/4-h/2.0)/unit;k+=icon_hit(kind,u,v);}
+  if(k)dst[(size_t)(y+yy)*stride+x+xx]=mix(face,ink,k);}
+}
+static void fw_icon(int x,int y,int w,int h,int kind,uint32_t ink,uint32_t face){icon_into(comp,FW_W,x,y,w,h,kind,ink,face,h/40.0);}
+static void fw_text(int cx,int cy,const char *s,int size,uint32_t c){text_into(comp,FW_W,FW_W,FW_H,cx,cy,s,size,c);}
+/* A held item's progress (EJECT, POWER OFF): blue from the left over the face, then the label again. */
+static void fw_hold(int x,int y,int w,int h,int pct,const char *text,int size){
+ fw_button(x,y,w,h,UI_DOWN,1);if(pct>0)fw_box(x+1,y+1,(w-2)*(pct>100?100:pct)/100,h-2,UI_BLUE);
+ fw_text(x+w/2,y+h/2,text,size,0xffffff);}
+static int ui_scr=-1,ui_slot;static unsigned ui_last=~0u;
+/* Bands of firmware rows the UI can cover, for redraws when it changes. */
+static void ui_mark(void){
+ for(int y=0;y<UI_BAR_Y+UI_BAR_H+2;y++)rowdirty[y]=1;
+ for(int y=UI_COL_Y;y<UI_COL_Y+UI_NAV*UI_COL_STEP;y++)rowdirty[y]=1;
+ int x,yy,w,h;ui_eject_rect(&x,&yy,&w,&h);for(int y=yy;y<yy+h;y++)rowdirty[y]=1;
+}
+static int band_dirty(int y,int h){for(int k=y;k<y+h;k++)if(rowdirty[k])return 1;return 0;}
+static void ui_frame(int took,int all,const struct ui_state *st){
+ if(took){ui_scr=rx3_screen((const unsigned char*)prev);ui_slot=ui_scr==SCR_SOURCE?ui_row_slot(ui_source_row((const unsigned char*)prev)):0;}
+ unsigned sig=(unsigned)ui_scr|(unsigned)ui_slot<<4|(st->pressed&0xff)<<8|(st->shutdown_progress&0x7f)<<16|((unsigned)(st->ui_nav+1)&15)<<24;
+ if(sig!=ui_last||all){ui_mark();ui_last=sig;}
+ for(int y=0;y<FW_H;y++)if(rowdirty[y])memcpy(comp+(size_t)y*FW_W,prev+(size_t)y*FW_W,FW_W*4);
+ int active=ui_nav_active(ui_scr,st->ui_nav),x,y,w,h;
+ for(int i=0;i<UI_NAV&&!L.nw;i++){if(!ui_nav_rect(ui_scr,i,&x,&y,&w,&h)||!band_dirty(y,h))continue;
+  int down=(st->pressed>>i)&1,on=i==active;uint32_t face=on?UI_BLUE:down?UI_DOWN:UI_FILL;
+  fw_button(x,y,w,h,face,!on);fw_icon(x,y,w,h,i,on?0xffffff:UI_INK,face);}
+ if(ui_scr==SCR_SOURCE&&ui_slot){ui_eject_rect(&x,&y,&w,&h);
+  if(band_dirty(y,h)){char t[16];snprintf(t,sizeof t,"EJECT USB%d",ui_slot);
+   if((st->pressed>>UI_EJECT)&1)fw_hold(x,y,w,h,st->shutdown_progress,t,22);
+   else{fw_button(x,y,w,h,UI_FILL,1);fw_text(x+w/2,y+h/2,t,22,UI_INK);}}}
+ if(ui_scr==SCR_UTILITY){ui_power_rect(&x,&y,&w,&h);
+  if(band_dirty(y,h)){if((st->pressed>>UI_POWER)&1)fw_hold(x,y,w,h,st->shutdown_progress,"POWER OFF",18);
+   else{fw_button(x,y,w,h,UI_FILL,1);fw_text(x+w/2,y+h/2,"POWER OFF",18,UI_INK);}}}
+}
+/* Side column (pi-controls.h): drawn into the chrome at the panel's resolution, redrawn when the lit or pressed
+   button changes. Returns 1 when it changed (the caller then refreshes the rows). */
+static int col_draw(const struct ui_state *st){
+ static unsigned last=~0u;if(!L.nw)return 0;
+ int active=ui_nav_active(ui_scr,st->ui_nav);unsigned sig=(unsigned)(active+1)|(st->pressed&0x3ff)<<4;
+ if(sig==last)return 0;last=sig;
+ for(int k=0;k<UI_COL_N;k++){int x,y,w,h,i=ui_col_item[k];ui_col_rect(&L,k,&x,&y,&w,&h);
+  int on=i==active,down=(st->pressed>>i)&1;uint32_t face=on?UI_BLUE:down?UI_DOWN:UI_FILL;
+  box(x,y,w,h,face);if(!on){box(x,y,w,1,UI_EDGE);box(x,y+h-1,w,1,UI_EDGE);box(x,y,1,h,UI_EDGE);box(x+w-1,y,1,h,UI_EDGE);}
+  icon_into(chrome,L.LW,x,y,w,h,i,on?0xffffff:UI_INK,face,w/40.0);}
+ return 1;
+}
 /* RX3_FILTER=area / area-sharp (scale-kernel.h): separable kernels, vertical then horizontal, per changed row. */
 static int area_mode;static struct sk_tap *hk,*vk;
 static void scale_area(void){
@@ -318,7 +303,7 @@ static void scale_area(void){
   if(!outdirty[L.cy+j])continue;
   const struct sk_tap *v=&vk[j];
   for(int x=0;x<FW_W;x++){ar[x]=ag[x]=ab[x]=0;}
-  for(int t=0;t<v->n;t++){const uint32_t *r=prev+(size_t)(v->start+t)*FW_W;int w=v->w[t];
+  for(int t=0;t<v->n;t++){const uint32_t *r=comp+(size_t)(v->start+t)*FW_W;int w=v->w[t];
    for(int x=0;x<FW_W;x++){uint32_t c=r[x];ar[x]+=w*(int)((c>>16)&255);ag[x]+=w*(int)((c>>8)&255);ab[x]+=w*(int)(c&255);}}
   uint32_t *out=canvas+(size_t)(L.cy+j)*L.LW+L.cx;
   for(int i=0;i<L.cw;i++){const struct sk_tap *h=&hk[i];long r=0,g=0,b=0;
@@ -333,7 +318,7 @@ static void scale_into_canvas(void){
  static uint32_t vrow[FW_W], aa_row[FW_W];
  for(int j=0;j<L.ch;j++){
   if(!outdirty[L.cy+j])continue;
-  const uint32_t *r0=prev+(size_t)sy0[j]*FW_W,*r1=r0+FW_W,*row=r0;unsigned wy=fy[j];
+  const uint32_t *r0=comp+(size_t)sy0[j]*FW_W,*r1=r0+FW_W,*row=r0;unsigned wy=fy[j];
   if(wy==256)row=r1;else if(wy){for(int x=0;x<FW_W;x++)vrow[x]=blend(r0[x],r1[x],wy);row=vrow;}
   // Smooth horizontally before downscaling to reduce brightness flicker.
   aa_row[0]=blend(row[0],row[1],64);
@@ -490,7 +475,7 @@ int main(int argc,char**argv){
  int nearest=0;{const char*e=getenv("RX3_FILTER");if(e&&!strcmp(e,"nearest"))nearest=1;   /* cheaper for slow boards */
   if(e&&!strcmp(e,"area"))area_mode=1;if(e&&!strcmp(e,"area-sharp"))area_mode=2;}   /* sharper: scale-kernel.h */
  struct stat st;if(fstat(src,&st))return 1;int snapshots=st.st_size>=RX3_FB_FILE_BYTES;
- fprintf(stderr,"presenter: %s %dx%d rotate %d -> logical %dx%d, firmware %dx%d at %d,%d (x%.3f, %s), sidebar %d px, %s\n",fbpath,W,H,L.rot,L.LW,L.LH,L.cw,L.ch,L.cx,L.cy,L.s,area_mode==2?"area-sharp":area_mode?"area":nearest?"nearest":"bilinear",L.col,snapshots?"frames from the player shim":"polling the live picture (old shim)");
+ fprintf(stderr,"presenter: %s %dx%d rotate %d -> logical %dx%d, firmware %dx%d at %d,%d (x%.3f, %s), %s\n",fbpath,W,H,L.rot,L.LW,L.LH,L.cw,L.ch,L.cx,L.cy,L.s,area_mode==2?"area-sharp":area_mode?"area":nearest?"nearest":"bilinear",snapshots?"frames from the player shim":"polling the live picture (old shim)");
  const unsigned char *smap=mmap(0,snapshots?RX3_FB_FILE_BYTES:RX3_FB_BYTES,PROT_READ,MAP_SHARED,src,0);
  unsigned char *d=mmap(0,f.smem_len,PROT_READ|PROT_WRITE,MAP_SHARED,dst,0);if(smap==MAP_FAILED||d==MAP_FAILED)return 1;
  const uint32_t *live=(const uint32_t*)smap,*snap=(const uint32_t*)(smap+RX3_FB_SNAP);
@@ -504,17 +489,14 @@ int main(int argc,char**argv){
  struct ui_state *state=mmap(0,sizeof(*state),PROT_READ|PROT_WRITE,MAP_SHARED,sf,0);if(state==MAP_FAILED)return 1;
  if(state->magic!=0x52583332){*state=(struct ui_state){0x52583332,{1,.6,0,1,.5,.5},0,1};}
  state->shutdown_show=0;state->shutdown_progress=0;
- prev=malloc(RX3_FB_BYTES);outdirty=malloc(L.LH);if(!prev||!outdirty)return 1;
+ prev=malloc(RX3_FB_BYTES);comp=malloc(RX3_FB_BYTES);outdirty=malloc(L.LH);if(!prev||!comp||!outdirty)return 1;
  static const char *fonts[]={"/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf","/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf",
   "/usr/share/fonts/truetype/freefont/FreeSans.ttf","/usr/share/fonts/truetype/piboto/Piboto-Regular.ttf","/usr/share/fonts/truetype/crosextra/Carlito-Regular.ttf",0};
  FT_Library ft;if(FT_Init_FreeType(&ft)){fprintf(stderr,"rx3-fb-present: cannot initialise FreeType\n");return 1;}
  const char *chosen=getenv("RX3_FONT");
  if(!chosen||FT_New_Face(ft,chosen,0,&face)){chosen=0;for(int i=0;fonts[i];i++)if(!FT_New_Face(ft,fonts[i],0,&face)){chosen=fonts[i];break;}}
  if(!chosen){fprintf(stderr,"rx3-fb-present: no usable font found. Install one with:\n  sudo apt install fonts-dejavu-core\nOr point RX3_FONT at a .ttf. Looked for:\n");for(int i=0;fonts[i];i++)fprintf(stderr,"  %s\n",fonts[i]);return 1;}
- for(int i=0;i<16&&!volt_alarm[0];i++){char p[96],name[32]={0};snprintf(p,sizeof p,"/sys/class/hwmon/hwmon%d/name",i);FILE *f=fopen(p,"r");
-  if(!f)continue;if(fgets(name,sizeof name,f)&&!strncmp(name,"rpi_volt",8))snprintf(volt_alarm,sizeof volt_alarm,"/sys/class/hwmon/hwmon%d/in0_lcrit_alarm",i);fclose(f);}
- read_sticks();read_status();
- box(0,0,L.LW,L.LH,0x000000);for(int i=0;i<NBUTTONS;i++)drawbutton(i,0);drawstatus();unsigned drawn=0;long t_side=now_us();
+ box(0,0,L.LW,L.LH,0x000000);unsigned drawn=~0u;
  sx0=malloc(sizeof(int)*L.cw);fx=malloc(sizeof(int)*L.cw);sy0=malloc(sizeof(int)*L.ch);fy=malloc(sizeof(int)*L.ch);
  for(int i=0;i<L.cw;i++){double u=(i+0.5)/L.sx-0.5;if(u<0)u=0;int u0=(int)u;if(u0>FW_W-2)u0=FW_W-2;sx0[i]=u0;fx[i]=(int)((u-u0)*256);if(fx[i]>255)fx[i]=255;if(nearest)fx[i]=fx[i]>=128?256:0;}
  for(int j=0;j<L.ch;j++){double u=(j+0.5)/L.sy-0.5;if(u<0)u=0;int u0=(int)u;if(u0>FW_H-2)u0=FW_H-2;sy0[j]=u0;fy[j]=(int)((u-u0)*256);if(fy[j]>255)fy[j]=255;if(nearest)fy[j]=fy[j]>=128?256:0;}
@@ -531,10 +513,6 @@ int main(int argc,char**argv){
  next_tick=now_us();
  long frames=0,renders=0,retries=0,r_sum=0,s_sum=0,r_max=0,c_sum=0,c_max=0,rows=0,t_report=now_us();
  uint32_t last_sig=0;unsigned last_seq=0;int have_snap=0,last_curx=-100,last_cury=0,first=1;
- /* v7 draw-only 2s USB and 3s POWER progress, measured independently
-    from the bridge's existing actions (which are not modified). */
- long v7_hold_begin[NBUTTONS]={0};
- int v7_hold_drawn[NBUTTONS]={0};
  /* The Linux virtual console may write to the physical framebuffer after
     our initial full repaint. Repaint it periodically for 120 seconds.
     Afterwards retain v3's efficient changed-row-only drawing. */
@@ -550,35 +528,18 @@ int main(int argc,char**argv){
   long refresh_now=now_us();
   int startup_refresh=refresh_now<startup_until&&refresh_now>=next_startup_refresh;
   if(startup_refresh)next_startup_refresh=refresh_now+2000000L;
-  int btnchg=state->pressed!=drawn,moved=curx!=last_curx||cury!=last_cury,sticks=0,status=0;
-  /* Derive progress from the current top-button pressed bitmask. No
-     modifications to touch hold thresholds, eject, or shutdown behaviour. */
-  long v7_now=now_us();
-  int v7_hold_pct[NBUTTONS]={0},v7_hold_changed=0;
-  for(int v7_i=2;v7_i<NBUTTONS;v7_i++){
-   if(v7_i!=2&&v7_i!=3&&v7_i!=5)continue;
-   int v7_down=(state->pressed>>v7_i)&1;
-   if(v7_down){
-    if(!v7_hold_begin[v7_i])v7_hold_begin[v7_i]=v7_now;
-    long elapsed=v7_now-v7_hold_begin[v7_i];
-    long duration=v7_i==5?3000000L:2000000L;
-    int p=(int)(elapsed*100/duration);
-    if(p>100)p=100;
-    if(p<0)p=0;
-    v7_hold_pct[v7_i]=p;
-   }else v7_hold_begin[v7_i]=0;
-   if(v7_hold_pct[v7_i]!=v7_hold_drawn[v7_i])v7_hold_changed=1;
-  }
-
-  {long tn=now_us();if(tn-t_side>=2000000){t_side=tn;sticks=read_sticks();status=read_status();}}   /* every 2 s */
-  if(!newframe&&!btnchg&&!moved&&!sticks&&!status&&!first&&!startup_refresh&&!v7_hold_changed){
+  /* The in-frame UI's own inputs: buttons under a finger, a hold's progress, the last top-bar button. */
+  unsigned uistate=state->pressed^(state->shutdown_progress<<12)^((unsigned)state->ui_nav<<24);
+  int btnchg=uistate!=drawn,moved=curx!=last_curx||cury!=last_cury;
+  if(!newframe&&!btnchg&&!moved&&!first&&!startup_refresh){
    if(have_snap){struct timespec ts={0,4000000};syscall(SYS_futex,seqp,FUTEX_WAIT,seq,&ts,0,0);}   /* a frame, or 4 ms for the buttons/cursor */
    else wait_vblank(dst);
    frames++;goto report;
   }
   long t0=now_us();
   memset(outdirty,(first||startup_refresh)?1:0,L.LH);
-  if(newframe||first||startup_refresh){
+  int took=newframe||first||startup_refresh;
+  if(took){
    if(have_snap){
     /* Seqlock: take the frame between two equal, even readings; the shim's copy takes about a millisecond, so a
        retry is rare. Give up after a few and use what we have rather than stall. */
@@ -588,27 +549,11 @@ int main(int argc,char**argv){
      __sync_synchronize();
      if(*seqp==s0||tries>=2){last_seq=s0;if(*seqp!=s0)retries++;break;}retries++;}
    }else take_frame(live,first||startup_refresh);
-   if(area_mode){for(int j=0;j<L.ch;j++)for(int t=0;t<vk[j].n;t++)if(rowdirty[vk[j].start+t]){outdirty[L.cy+j]=1;break;}}
-   else for(int j=0;j<L.ch;j++)if(rowdirty[sy0[j]]||rowdirty[sy0[j]+1])outdirty[L.cy+j]=1;
-  }
-  if(btnchg){for(int i=0;i<NBUTTONS;i++)if(((state->pressed^drawn)>>i)&1){drawbutton(i,(state->pressed>>i)&1);
-    for(int y=L.btn[i].y;y<L.btn[i].y+L.btn[i].h&&y<L.LH;y++)if(y>=0)outdirty[y]=1;}drawn=state->pressed;}
-  if(sticks)for(int i=0;i<NBUTTONS;i++)if(buttons[i].key==0x8002){drawbutton(i,(state->pressed>>i)&1);
-    for(int y=L.btn[i].y;y<L.btn[i].y+L.btn[i].h&&y<L.LH;y++)if(y>=0)outdirty[y]=1;}
-    /* Repaint the complete affected keycap, then apply the left-to-right
-     fill above its graphite face without changing its physical hit target. */
-  if(v7_hold_changed){
-   for(int v7_i=2;v7_i<NBUTTONS;v7_i++){
-    if(v7_i!=2&&v7_i!=3&&v7_i!=5)continue;
-    if(v7_hold_pct[v7_i]==v7_hold_drawn[v7_i])continue;
-    drawbutton(v7_i,(state->pressed>>v7_i)&1);
-    v7_hold_fill(v7_i,v7_hold_pct[v7_i]);
-    for(int yy=L.btn[v7_i].y;yy<L.btn[v7_i].y+L.btn[v7_i].h&&yy<L.LH;yy++)
-     if(yy>=0)outdirty[yy]=1;
-    v7_hold_drawn[v7_i]=v7_hold_pct[v7_i];
-   }
-  }
-  if(status){drawstatus();for(int y=L.status.y;y<L.status.y+L.status.h&&y<L.LH;y++)if(y>=0)outdirty[y]=1;}
+  }else memset(rowdirty,0,sizeof rowdirty);
+  ui_frame(took,first||startup_refresh,state);drawn=uistate;
+  if(col_draw(state))for(int y=0;y<L.LH;y++)outdirty[y]=1;
+  if(area_mode){for(int j=0;j<L.ch;j++)for(int t=0;t<vk[j].n;t++)if(rowdirty[vk[j].start+t]){outdirty[L.cy+j]=1;break;}}
+  else for(int j=0;j<L.ch;j++)if(rowdirty[sy0[j]]||rowdirty[sy0[j]+1])outdirty[L.cy+j]=1;
   if(moved){for(int y=last_cury;y<last_cury+22;y++)if(y>=0&&y<L.LH)outdirty[y]=1;for(int y=cury;y<cury+22;y++)if(y>=0&&y<L.LH)outdirty[y]=1;}
   deck_quantize_prepare(newframe||first||startup_refresh,first||startup_refresh);
   scale_into_canvas();

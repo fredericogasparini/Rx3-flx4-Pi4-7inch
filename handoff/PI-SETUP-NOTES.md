@@ -42,7 +42,12 @@
   RX3_QUANTIZE. Firmware LED id 12 (Quantize) exists for deck 1 only.
 - Loop/FX LED states (firmware): LOOP IN/OUT 1 (lit, "available") when idle; looping: IN 2 (300 ms blink), OUT 3;
   LOOP OUT again = out-adjust: OUT 2 (150 ms), IN off; RELOOP/EXIT (id 9) 1 once a loop is stored. FX ON/OFF (id 48)
-  1 idle, 2 (250 ms) while on. The bridge lights loop in/out and FX only for states 2/3.
+  1 idle, 2 (250 ms) while on. The bridge lights loop in/out and FX only for states 2/3, rekordbox-style: a playing loop
+  blinks IN and OUT together every 1 s (SHARED_BLINK_MS), in step across both decks and with any blinking PLAY/CUE/
+  SYNC/RELOOP/headphone cue (the RX3 blinks PLAY/CUE at 500 ms when paused; the FLX4 does not blink those itself),
+  except CUE, which blinks every 500 ms (CUE_BLINK_MS) like the FLX4's own BEAT FX blink; adjusting either end (LOOP IN
+  again: IN 2 at 150 ms, OUT off) blinks that end alone every 500 ms; FX ON/OFF is just held lit, since the FLX4
+  blinks it by itself (blinking it from the host too gave a double blink and a pause).
 - Watchdog (rx3-watchdog.sh, unit rx3-watchdog): 60 s grace, then every 5 s: player gone, or a new "audio thread has
   stopped writing" line not followed by "writing again" within 5 s -> systemctl restart rx3. Tested: kill -9 ->
   new player in 10 s; fake stall line -> 15 s.
@@ -99,6 +104,8 @@ Measured with `vcgencmd pmic_read_adc` (VDD_CORE current x volt, 15 s averages),
   or SAMPLER the pads stayed on 0x10/0x30 notes and did nothing. Mode presses now relight the buttons and press the
   RX3 mode key only on evidence (another mode lit, or GATE CUE when HOT CUE is wanted): at start-up the firmware's
   mode lights are blank for a moment, and reading that as "not in HOT CUE" toggled both decks into GATE CUE.
+- Headphone CUE: the firmware always starts with channel 1's on (LED id 50; not kept in XdjSettings.dat, which is
+  unchanged after turning it off), as on the real unit; left as is.
 - FLX4 mixer channel (0x96): MASTER CUE is note 0x63 (the bridge had it as SMART CFX), SMART CFX is note 0x00.
   MASTER CUE -> firmware key 0x4407 (channel 0), LED id 51 slot 0 -> 0x96 0x63. SMART CFX steps the colour FX.
 - VU meters: DjEngineIF::getInputChLevelMono(EnMixerInput) (0x50170, `this` unused, engine 0x11493c0) returns the
@@ -165,6 +172,15 @@ What changed:
 - SHORTCUT (0x210) opens a full settings screen that was unreachable before: time/remain, auto cue, load lock,
   quantize beat value, hot cue auto load, LCD and jog LCD brightness, vinyl speed adjust per deck, waveform colour,
   MY SETTINGS load, EQ/ISO, effect quantize, headphones mono split, mixer mode XDJ-RX/MIDI, fader curve.
+- MENU (0x206), pressed and released with the finger: a tap only does something on the source screen; held (~2 s)
+  it opens UTILITY from any screen (firmware's own hold).
+- Touch buttons (2026-12, after wilfredilagan/full-touch-ui-xdj-rx3): the old top rail is gone and the firmware
+  picture fills the panel. With RX3_FIT=fit and >= 48 spare px (1024x600: 64) the picture sits left and a column
+  on the right holds SOURCE, BROWSE, TAG LIST, PLAYLIST, SEARCH, MENU, SHORTCUT (pi-controls.h "Side column"),
+  lit in the RX3's selection blue for the screen that is up. Without spare width the first five go into the
+  firmware picture's header (x 680-956; a column under the SEARCH tab on the search screen). Always in the picture:
+  EJECT USBn under MY SETTINGS MENU on SOURCE (held 2 s, USB STOP 0x8002) and POWER OFF in the UTILITY header
+  (held 3 s). The screen is told from the frame's pixels (rx3_screen; checked on 24 captured v1.19 screens).
 - The knob push (RotarySelector) selects on every screen except the deck screen, where it does nothing: on the
   source screen it opens the focused device. So the bridge only substitutes BROWSE on the deck screen, detected
   from the firmware fb (`deck_showing`): lit pixels (>170 all channels) in the bottom-panel labels TRACK

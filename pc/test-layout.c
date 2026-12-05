@@ -16,29 +16,45 @@ static struct layout lay(int W,int H,const char *fit){
 }
 static void common(const struct layout *L){
  CHECK(L->cx>=0&&L->cy>=0&&L->cx+L->cw<=L->LW&&L->cy+L->ch<=L->LH);
- for(int i=0;i<NBUTTONS;i++)CHECK(L->btn[i].y+L->btn[i].h<=L->cy);
  CHECK(fabs(L->sx-(double)L->cw/FW_W)<1e-9&&fabs(L->sy-(double)L->ch/FW_H)<1e-9);
 }
 int main(void){
- /* Her layout stays exactly as it was when RX3_FIT is unset or "stretch". */
+ /* The picture fills the panel (the buttons are inside it now): stretch = whole panel, fit = 16:10 centred. */
  struct layout a=lay(800,480,0);common(&a);
- CHECK(a.cw==788&&a.ch==435&&a.cx==6&&a.cy==42);
+ CHECK(a.cw==800&&a.ch==480&&a.cx==0&&a.cy==0);
  struct layout b=lay(1024,600,"stretch");common(&b);
- CHECK(b.cw==1008&&b.ch==546&&b.cx==8&&b.cy==50);
- /* fit: firmware aspect 1280:800, centred, same height as stretch. */
+ CHECK(b.cw==1024&&b.ch==600&&b.cx==0&&b.cy==0);
  struct layout c=lay(1024,600,"fit");common(&c);
- CHECK(c.ch==546&&c.cy==50);
- CHECK(abs(c.cw*800-c.ch*1280)<=1280/2);              /* within half a pixel of 16:10 */
- CHECK(abs((c.LW-c.cx-c.cw)-c.cx)<=1);                 /* centred */
- printf("1024x600 fit: firmware %dx%d at %d,%d, side columns %d / %d px\n",c.cw,c.ch,c.cx,c.cy,c.cx,c.LW-c.cx-c.cw);
+ CHECK(c.cw==960&&c.ch==600&&c.cx==0&&c.cy==0&&c.nx==960&&c.nw==64);       /* picture left, 64 px column right */
+ CHECK(a.nw==0&&b.nw==0);
+ printf("1024x600 fit: firmware %dx%d at %d,%d, button column %d px\n",c.cw,c.ch,c.cx,c.cy,c.nw);
  struct layout d=lay(800,480,"fit");common(&d);
- CHECK(abs(d.cw*800-d.ch*1280)<=1280/2);
+ CHECK(abs(d.cw*800-d.ch*1280)<=1280/2&&d.nw==0&&d.cx==16);                 /* 32 spare px: centred, no column */
  struct layout e=lay(1024,600,"bogus");CHECK(e.cw==b.cw&&e.cx==b.cx); /* unknown value: stretch */
 
- /* power_rect follows the picture on both axes (it used the horizontal scale for y). */
- {int x,y,w,h;power_rect(&b,&x,&y,&w,&h);
-  CHECK(abs(y-(b.cy+(int)(RX3_POWER_Y*b.sy)))<=1&&abs(h-(int)(RX3_POWER_H*b.sy))<=1);
-  CHECK(abs(x-(b.cx+(int)(RX3_POWER_X*b.sx)))<=1);}
+ /* Side column: seven buttons inside the column, evenly spaced, not overlapping, each hit at its centre. */
+ {int x=0,y=0,w=0,h=0,py=-1;
+  for(int k=0;k<UI_COL_N;k++){CHECK(ui_col_rect(&c,k,&x,&y,&w,&h));CHECK(x>=c.nx&&x+w<=c.LW&&y>py&&y+h<=c.LH&&w>=40&&h>=40);py=y+h;
+   CHECK(ui_col_at(&c,x+w/2,y+h/2)==ui_col_item[k]);}
+  printf("button column: %dx%d px buttons\n",w,h);
+  CHECK(ui_col_at(&c,100,100)==-1&&!ui_col_rect(&b,0,&x,&y,&w,&h)&&ui_col_at(&b,1000,30)==-1);
+  CHECK(ui_nav_active(SCR_UTILITY,-1)==UI_MENU&&ui_nav_active(SCR_SHORTCUT,-1)==UI_SHORTCUT);}
+ /* In-frame UI geometry (firmware pixels): the top bar stays in the header strip that the deck screen (REMAIN box to
+    x 640, recording timer from 1075) and the browse screens (timer from ~965) leave empty; the SEARCH column under
+    the SEARCH tab (ends y 120) and above the keyboard (starts y 518); nothing overlaps; hits find each item. */
+ {int x,y,w,h,px=-1;
+  for(int i=0;i<UI_NAV;i++){CHECK(ui_nav_rect(SCR_DECK,i,&x,&y,&w,&h));CHECK(x>=650&&x+w<=960&&y>=0&&y+h<=48&&x>px);px=x+w;
+   CHECK(ui_item_at(SCR_BROWSE,0,1,x+w/2,y+h/2)==i);}
+  printf("top bar: x %d..%d, %d px per button\n",UI_BAR_RIGHT-UI_NAV*UI_BAR_W-(UI_NAV-1)*UI_BAR_GAP,UI_BAR_RIGHT,UI_BAR_W);
+  px=-1;for(int i=0;i<UI_NAV;i++){CHECK(ui_nav_rect(SCR_SEARCH,i,&x,&y,&w,&h));CHECK(x>=0&&x+w<=100&&y>=120&&y+h<=518&&y>px);px=y+h;
+   CHECK(ui_item_at(SCR_SEARCH,0,1,x+w/2,y+h/2)==i);}
+  CHECK(!ui_nav_rect(SCR_OTHER,0,&x,&y,&w,&h)&&ui_item_at(SCR_OTHER,0,1,700,20)==-1);
+  ui_eject_rect(&x,&y,&w,&h);CHECK(ui_item_at(SCR_SOURCE,1,1,x+5,y+5)==UI_EJECT&&ui_item_at(SCR_SOURCE,0,1,x+5,y+5)==-1&&ui_item_at(SCR_DECK,1,1,x+5,y+5)==-1);
+  ui_power_rect(&x,&y,&w,&h);CHECK(ui_item_at(SCR_UTILITY,0,1,x+5,y+5)==UI_POWER&&ui_item_at(SCR_DECK,0,1,x+5,y+5)==-1);
+  {int nx,ny,nw,nh;ui_nav_rect(SCR_UTILITY,UI_NAV-1,&nx,&ny,&nw,&nh);CHECK(nx+nw<=x);}           /* POWER OFF right of the bar */
+  CHECK(ui_nav_active(SCR_SOURCE,-1)==UI_SOURCE&&ui_nav_active(SCR_SEARCH,UI_PLAYLIST)==UI_SEARCH&&ui_nav_active(SCR_DECK,UI_BROWSE)==-1);
+  CHECK(ui_nav_active(SCR_BROWSE,-1)==UI_BROWSE&&ui_nav_active(SCR_BROWSE,UI_PLAYLIST)==UI_PLAYLIST&&ui_nav_active(SCR_BROWSE,UI_SOURCE)==UI_BROWSE);
+  CHECK(rx3_screen(0)==SCR_OTHER&&ui_source_row(0)==-1&&ui_row_slot(-1)==0);}
 
  /* Touch -> panel: no calibration is the old formula; swap/invert act on panel axes. */
  struct touch_cal none={0,0,0},sw={1,0,0},ix={0,1,0},iy={0,0,1};
