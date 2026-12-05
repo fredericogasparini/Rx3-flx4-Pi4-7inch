@@ -411,7 +411,7 @@ def select_pad_mode(deck, n):
 # The FLX4's buttons and pads are single-colour on/off; "dim" means off (the FLX4 keeps its own low backlight).
 class FirmwareLeds:
     PATH = ROOT + '/tmp/rx3-leds'
-    def __init__(self): self.data = None; self.seq = None
+    def __init__(self): self.data = None; self.seq = None; self.blink_start = {}
     def read(self):
         try:
             with open(self.PATH, 'rb') as f: d = f.read(16 + 64 * 16 + 8)
@@ -428,12 +428,48 @@ class FirmwareLeds:
         # Loop and Beat FX lights: the RX3 keeps these lit as "available" (state 1) and uses state 2 (blinking) and
         # 3 (on) for an active loop, loop adjust or a running effect. The FLX4 lights them only when active.
         o = 16 + (led_id * 2 + deck - 1) * 8; e = self.data[o:o + 8]
-        if not e[0]: return False
-        if e[1] == 3: return True
-        if e[1] == 2:
-            period = e[6] | e[7] << 8 or 500
-            return ((now or time.time()) * 1000) % period < period / 2
-        return False
+        if not e[0]: self.blink_start.pop((led_id, deck), None); return False
+        if e[1] == 2: return self.blink_on(led_id, deck, e[6] | e[7] << 8 or 500, now)
+        self.blink_start.pop((led_id, deck), None)
+        return e[1] == 3
+    def blink_on(self, led_id, deck, period, now=None):
+        # A blink starts lit at the moment the firmware starts it (or changes its period), not on the wall clock's
+        # phase, so a light reacts at once and lights that start together stay together.
+        now = now or time.time(); key = (led_id, deck); start = self.blink_start.get(key)
+        if start is None or start[1] != period: start = self.blink_start[key] = (now, period)
+        return ((now - start[0]) * 1000) % period < period / 2
+    def entry(self, led_id, deck):
+        o = 16 + (led_id * 2 + deck - 1) * 8; return self.data[o:o + 8]
+    def shared_lights(self, now=None):
+        # LOOP IN / OUT and the DECK_LEDS of both decks and BEAT FX ON/OFF, as ({deck: (in, out)}, fx,
+        # {deck: {led_id: on}}). The FLX4 does not blink these itself (held lit, PLAY and CUE stay steady), so the host
+        # blinks them. The RX3's own periods (PLAY/CUE paused 500 ms, LOOP IN 300 ms with OUT steady) are faster than
+        # rekordbox's, so every blinking deck light and every playing loop (IN and OUT) of both decks shares one blink of
+        # SHARED_BLINK_MS, started by whichever begins first and joined by the others. Adjusting either end of a loop
+        # (LOOP IN or LOOP OUT pressed again while looping: that one blinks at the firmware's 150 ms, the other is off)
+        # blinks it alone every LOOP_ADJUST_BLINK_MS. CUE (paused) is the exception: it blinks every CUE_BLINK_MS, close
+        # to the FLX4's own BEAT FX blink, both decks in step.
+        now = now or time.time()
+        looping = {d: self.entry(7, d)[0] and self.entry(7, d)[1] == 2 and self.entry(8, d)[0] and self.entry(8, d)[1] == 3
+                   for d in (1, 2)}
+        fx = self.entry(BEAT_FX_LED, 1); fx_blinks = bool(fx[0]) and fx[1] == 2
+        deck_blinks = {(i, d) for d in (1, 2) for i in DECK_LEDS
+                       if self.entry(i, d)[0] and self.entry(i, d)[1] == 2 and self.entry(i, d)[2] == 0}
+        cue_blinks = {k for k in deck_blinks if k[0] == CUE_LED}; deck_blinks -= cue_blinks
+        if cue_blinks: cue_on = self.blink_on('cue', 0, CUE_BLINK_MS, now)
+        else: self.blink_start.pop(('cue', 0), None); cue_on = False
+        if any(looping.values()) or deck_blinks: on = self.blink_on('shared', 0, SHARED_BLINK_MS, now)
+        else: self.blink_start.pop(('shared', 0), None); on = False
+        loops = {}
+        for d in (1, 2):
+            if looping[d]: loops[d] = (on, on); continue
+            loops[d] = tuple(self.blink_on(i, d, LOOP_ADJUST_BLINK_MS, now) if self.entry(i, d)[0] and self.entry(i, d)[1] == 2
+                             else self.active(i, d, now) for i in (7, 8))
+        # The FLX4 blinks its BEAT FX ON/OFF light by itself while the host holds it lit; blinking it from here as well
+        # gave a double blink and a pause. So it is just held lit while an effect runs.
+        decks = {d: {i: on if (i, d) in deck_blinks else cue_on if (i, d) in cue_blinks else self.lit(i, d, steady=True)
+                     for i in DECK_LEDS} for d in (1, 2)}
+        return loops, fx_blinks or (bool(fx[0]) and fx[1] == 3), decks
     def lit(self, led_id, deck, steady=False, now=None):
         o = 16 + (led_id * 2 + deck - 1) * 8; e = self.data[o:o + 8]
         if not e[0] or e[2] != 0: return False
@@ -444,7 +480,11 @@ class FirmwareLeds:
 firmware_leds = FirmwareLeds()
 pad_feedback = FirmwareLeds()
 DECK_LEDS = {1: 0x0B, 2: 0x0C, 4: 0x58, 9: 0x4D, 50: 0x54}   # play, cue, beat sync, reloop/exit (a loop is stored), headphone cue
-ACTIVE_LEDS = {7: 0x10, 8: 0x11}                               # loop in, loop out: only while a loop runs / is adjusted
+LOOP_LEDS = (0x10, 0x11)                                       # loop in, loop out: only while a loop runs / is adjusted
+CUE_LED = 2
+CUE_BLINK_MS = int(os.environ.get('RX3_CUE_BLINK_MS', '500'))  # CUE (track paused), both decks in step
+SHARED_BLINK_MS = int(os.environ.get('RX3_SHARED_BLINK_MS', '1000'))  # blinking deck lights and playing loops, both decks, in step
+LOOP_ADJUST_BLINK_MS = int(os.environ.get('RX3_LOOP_ADJUST_BLINK_MS', '500'))  # LOOP IN or OUT alone while adjusting that end
 BEAT_FX_LED = 48                                               # BEAT FX ON/OFF: blinks while an effect is on (0x94/0x95 0x47)
 MASTER_CUE_LED = 51                                                    # mixer channel (0x96) note 0x63
 # VU meters: the RX3's own channel meter steps (ui::Mixer::MonoLvMeter::calcLedValue: 0-11 segments for -24..+14 dB,
@@ -474,13 +514,13 @@ def led_loop():
         if not firmware_leds.read(): continue
         now = time.time()
         led_set(0x96, 0x63, firmware_leds.lit(MASTER_CUE_LED, 1, now=now))
-        fx = firmware_leds.active(BEAT_FX_LED, 1, now=now); led_set(0x94, 0x47, fx); led_set(0x95, 0x47, fx)
+        loops, fx, decks = firmware_leds.shared_lights(now=now); led_set(0x94, 0x47, fx); led_set(0x95, 0x47, fx)
         for d in (1, 2):
             show_pad_mode(d)
             vu = round(meter_step(firmware_leds.level_db(d)) * 127 / 11)
             if led_sent.get(('vu', d)) != vu: led_sent[('vu', d)] = vu; midi_write(bytes([0xB0 + d - 1, 0x02, vu]))
-            for led_id, n in DECK_LEDS.items(): led_set(0x90 + d - 1, n, firmware_leds.lit(led_id, d, now=now))
-            for led_id, n in ACTIVE_LEDS.items(): led_set(0x90 + d - 1, n, firmware_leds.active(led_id, d, now=now))
+            for led_id, n in DECK_LEDS.items(): led_set(0x90 + d - 1, n, decks[d][led_id])
+            for n, on in zip(LOOP_LEDS, loops[d]): led_set(0x90 + d - 1, n, on)
             base = 0x40 if gate_cue_mode(d) else PAD_LAYER.get(pad_mode[d])
             uses_pad_banks = ctl_id in PAD_BANKS
             bank = PAD_BANKS[ctl_id].get(pad_mode[d]) if uses_pad_banks else None
