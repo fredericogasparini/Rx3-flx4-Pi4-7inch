@@ -2,9 +2,10 @@
 # run.sh -- mikayla-fox/Rx3-flx4-Pi4-7inch on this PC, in a window.
 #
 #   sh ~/rx3-mikayla/pc/run.sh [--usb DIR] [--no-usb] [--size WxH] [--fit|--stretch]
-#                              [--touch st|mt|mt-swap]
+#                              [--touch st|mt|mt-swap] [--filter area-sharp|area|nearest]
 #
 #   --fit / --stretch   RX3_FIT for the presenter and touch bridge (default: theirs, stretch)
+#   --filter            RX3_FILTER for the presenter (default: theirs, bilinear)
 #   --touch             the fake touch panel: st single touch in pixels (default), mt
 #                       type-B multitouch 0..4095 like a USB HID panel, mt-swap the same
 #                       with swapped axes (add RX3_TOUCH_SWAP_XY=1 to the environment to fix)
@@ -32,6 +33,7 @@ RUN=$BASE/run
 SIZE=800x480
 FIT=${RX3_FIT:-}
 TOUCH=${PCFAKE_TOUCH:-st}
+FILTER=${RX3_FILTER:-}
 USB=
 USB_AUTO=1
 IMAGE=${PC_WINDOW_IMAGE:-rbpi4b-build}
@@ -46,7 +48,8 @@ while [ $# -gt 0 ]; do
         --fit) FIT=fit; shift ;;
         --stretch) FIT=stretch; shift ;;
         --touch) TOUCH=$2; shift 2 ;;
-        -h|--help) sed -n '2,27p' "$0"; exit 0 ;;
+        --filter) FILTER=$2; shift 2 ;;
+        -h|--help) sed -n '2,28p' "$0"; exit 0 ;;
         *) die "unknown option $1" ;;
     esac
 done
@@ -123,7 +126,7 @@ DPID=$!
 PIDS="$DPID"
 
 export RX3_HOME="$H" RX3_ROOT="$R" RX3_USERHOME="$BASE" RX3_ALLOW_SYSTEM_USER=1
-export RX3_FB="$RUN/panel.fb" RX3_ROTATE=0 RX3_FIT="$FIT" PCFAKE_TOUCH="$TOUCH"
+export RX3_FB="$RUN/panel.fb" RX3_ROTATE=0 RX3_FIT="$FIT" RX3_FILTER="$FILTER" PCFAKE_TOUCH="$TOUCH"
 LD_PRELOAD="$RUN/pcfake.so" FAKEFB_PATH="$RUN/panel.fb" \
     "$B/rx3-fb-present" "$R/dev/fb0" "$RUN/panel.fb" >"$RUN/present.log" 2>&1 &
 PIDS="$PIDS $!"

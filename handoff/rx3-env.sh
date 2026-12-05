@@ -85,7 +85,8 @@ RX3_TOUCH_SWAP_XY="${RX3_TOUCH_SWAP_XY:-}"
 RX3_TOUCH_INVERT_X="${RX3_TOUCH_INVERT_X:-}"
 RX3_TOUCH_INVERT_Y="${RX3_TOUCH_INVERT_Y:-}"
 RX3_FPS="${RX3_FPS:-}"                # presenter rate; empty = 60, synced to the panel's vertical blank
-RX3_FILTER="${RX3_FILTER:-}"          # "nearest" to trade picture quality for CPU on slow boards
+RX3_FILTER="${RX3_FILTER:-}"          # "nearest" to trade picture quality for CPU on slow boards; "area" / "area-sharp"
+                                      # for a sharper picture when the panel is much smaller than 1280x800 (scale-kernel.h)
 # Heat: the firmware redraws its whole screen ~54 times a second. When nothing has changed for 10 frames, redraw at
 # RX3_FW_IDLE_FPS instead (0 = never slow down); RX3_FW_FPS caps every frame (empty = the firmware's own rate).
 # RX3_CPU_MAX_MHZ caps the CPU clock while the player runs (lower clock, lower voltage: a Pi 5 playing a deck draws

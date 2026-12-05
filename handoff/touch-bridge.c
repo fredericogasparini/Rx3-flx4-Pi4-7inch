@@ -125,6 +125,13 @@ int main(int argc,char**argv){
       if(b==browse_idx){state->pressed|=1u<<b;}                 /* key send deferred until tap-vs-hold is known */
       else if(b==4)state->pressed|=1u<<b; /* SEARCH: issue native firmware tap on finger release */
       else button(b,1);
+    }else if(lx>=L.cx&&lx<L.cx+L.cw&&ly>=L.cy&&ly<L.cy+L.ch&&deck_quantize_at(fwx,fwy)&&rx3_deck_screen_visible(source_fb)){
+     /* Deck QUANTIZE slot on the deck screen: the deck's own key, held while the finger is down; the touch itself
+        is not forwarded (the firmware binds nothing there). */
+     int d=deck_quantize_at(fwx,fwy);f->region=-10-d;
+     state->shutdown_show=0;state->shutdown_progress=0;
+     command(K_DECK_QUANTIZE,0,d,0,0);
+     fprintf(stderr,"deck %d QUANTIZE\n",d);
     }else if(lx>=L.cx&&lx<L.cx+L.cw&&ly>=L.cy&&ly<L.cy+L.ch&&source<0){
      state->shutdown_show=0;state->shutdown_progress=0;
      source=i;f->region=0;
@@ -157,12 +164,14 @@ int main(int argc,char**argv){
       else if(b==4){state->pressed&=~(1u<<b);command(0x0205,0,0,0,0);command(0x0205,2,0,0,0);} else button(b,0);
       if(b==0){state->shutdown_show=0;state->shutdown_progress=0;}
     }
+    if(f->region<=-11)command(K_DECK_QUANTIZE,2,-10-f->region,0,0);
     if(f->region==-2){state->shutdown_progress=0;state->shutdown_show=0;state->pressed&=~(1u<<5);} /* release cancels */
     if(source==i){source=-1;release=10;}f->active=0;
    }
   }
   if(source>=0||release){struct report r={source>=0,0,37+(FW_W-ux)*3976/FW_W,72+uy*3856/FW_H};if(write(out,&r,sizeof(r))!=sizeof(r))perror("touch report");if(source<0)release--;}
  }
+ for(int i=0;i<10;i++)if(fingers[i].active&&fingers[i].region<=-11)command(K_DECK_QUANTIZE,2,-10-fingers[i].region,0,0);
  for(int i=0;i<10;i++)if(fingers[i].active&&fingers[i].region>0){int b=fingers[i].region-1;
   if(b==browse_idx){if(!fingers[i].escalated)browse_tap();}else if(b==4)state->pressed&=~(1u<<b); else button(b,0);}
  return 0;

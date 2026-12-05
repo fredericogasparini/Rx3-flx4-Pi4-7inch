@@ -115,6 +115,37 @@ static int rx3_source_screen_visible(const unsigned char *fb){
     on the title or an arbitrary "learned" screen. */
  return head>=70&&head<=150&&settings>=70&&settings<=175;
 }
+/* Deck screen: the same two stable label regions controller-bridge.py's deck_showing() reads ("TRACK" in each
+   deck's bottom panel; measured on firmware 1.19: deck 75/75 lit pixels, library 204/0). */
+static int rx3_deck_screen_visible(const unsigned char *fb){
+ static const int r[2][4]={{36,648,80,661},{676,648,720,661}};
+ if(!fb)return 0;
+ for(int k=0;k<2;k++){int lit=0;
+  for(int y=r[k][1];y<r[k][3];y++)for(int x=r[k][0];x<r[k][2];x++){const unsigned char *p=fb+((size_t)y*FW_W+x)*4;lit+=p[0]>170&&p[1]>170&&p[2]>170;}
+  if(lit<75-18||lit>75+18)return 0;}
+ return 1;
+}
+/* Deck QUANTIZE (after wilfredilagan/full-touch-ui-xdj-rx3, MIT): the firmware draws "QUANTIZE" and the beat value
+   in red-orange (255,69,24) in the slot under SINGLE only while it is on, but never binds a touch to it. A tap there
+   on the deck screen sends the deck's own key (0x410b, DeckQuantize) on its channel, as SHIFT + headphone CUE does
+   on the FLX4. Slot in firmware pixels: x 12-103, y 728-787 for deck 1, 640 px right for deck 2. */
+#define K_DECK_QUANTIZE 0x410b
+static void deck_quantize_rect(int deck,int*x,int*y,int*w,int*h){*x=12+640*(deck-1);*y=728;*w=92;*h=60;}
+static int deck_quantize_at(int fwx,int fwy){
+ for(int d=1;d<=2;d++){int x,y,w,h;deck_quantize_rect(d,&x,&y,&w,&h);if(fwx>=x&&fwx<x+w&&fwy>=y&&fwy<y+h)return d;}
+ return 0;}
+static int rx3_deck_quantize_on(const unsigned char *fb,int deck){
+ if(!fb)return 0;int x0,y0,w,h,n=0;deck_quantize_rect(deck,&x0,&y0,&w,&h);
+ for(int y=y0;y<y0+h;y++)for(int x=x0;x<x0+w;x++){const unsigned char *p=fb+((size_t)y*FW_W+x)*4;n+=p[2]>200&&p[1]>30&&p[1]<110&&p[0]<70;}
+ return n>=30;   /* measured lit: ~170 px of (255,69,24)/(239,65,16) */
+}
+/* Nothing drawn in the slot at all: quantize off. (On a deck without a track the firmware draws it grey, which
+   rx3_deck_quantize_on() does not count as on, so the placeholder must test for an empty slot, not for "not lit".) */
+static int rx3_deck_quantize_slot_empty(const unsigned char *fb,int deck){
+ if(!fb)return 0;int x0,y0,w,h,n=0;deck_quantize_rect(deck,&x0,&y0,&w,&h);
+ for(int y=y0;y<y0+h;y++)for(int x=x0;x<x0+w;x++){const unsigned char *p=fb+((size_t)y*FW_W+x)*4;n+=p[0]>48||p[1]>48||p[2]>48;}
+ return n<10;
+}
 static void power_rect(const struct layout *L,int *x,int *y,int *w,int *h){
  *x=L->cx+(int)(RX3_POWER_X*L->sx);*y=L->cy+(int)(RX3_POWER_Y*L->sy);
  *w=(int)(RX3_POWER_W*L->sx);*h=(int)(RX3_POWER_H*L->sy);

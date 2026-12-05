@@ -5,6 +5,7 @@
 #include <string.h>
 #include <math.h>
 #include "../handoff/pi-controls.h"
+#include "../handoff/scale-kernel.h"
 
 static int fails;
 #define CHECK(c) do{if(!(c)){fprintf(stderr,"%s:%d: FAIL %s\n",__FILE__,__LINE__,#c);fails++;}}while(0)
@@ -58,6 +59,53 @@ int main(void){
   CHECK(logical_to_firmware(&c,c.cx,c.cy,&fx,&fy)==1&&fx==0&&fy==0);
   CHECK(logical_to_firmware(&c,c.cx+c.cw-1,c.cy+c.ch-1,&fx,&fy)==1&&fx>=1278&&fy>=798);
   CHECK(logical_to_firmware(&c,c.cx-1,c.cy+10,&fx,&fy)==0);}
+
+ /* Deck QUANTIZE slot (under SINGLE): x 12-103, y 728-787 on deck 1, +640 on deck 2. */
+ CHECK(deck_quantize_at(12,728)==1&&deck_quantize_at(103,787)==1&&deck_quantize_at(652,760)==2);
+ CHECK(deck_quantize_at(11,760)==0&&deck_quantize_at(104,760)==0&&deck_quantize_at(50,727)==0&&deck_quantize_at(50,788)==0);
+ CHECK(deck_quantize_at(400,760)==0);
+ {int x,y,w,h;deck_quantize_rect(2,&x,&y,&w,&h);CHECK(x==652&&y==728&&w==92&&h==60);}
+
+ /* Detectors on a synthetic firmware frame (BGRX bytes). */
+ {unsigned char *fb=calloc((size_t)FW_W*FW_H,4);
+  #define PX(x,y,r,g,b) do{unsigned char*p=fb+((size_t)(y)*FW_W+(x))*4;p[0]=b;p[1]=g;p[2]=r;}while(0)
+  CHECK(!rx3_deck_screen_visible(fb));
+  for(int i=0;i<75;i++){PX(36+i%44,648+i/44,230,230,230);PX(676+i%44,648+i/44,230,230,230);}  /* "TRACK" labels, 75 lit px each */
+  CHECK(rx3_deck_screen_visible(fb));
+  for(int i=0;i<204-75;i++)PX(36+i%44,650+i/44,230,230,230);                                  /* library: 204/0 */
+  CHECK(!rx3_deck_screen_visible(fb));
+  memset(fb,0,(size_t)FW_W*FW_H*4);
+  CHECK(rx3_deck_quantize_on(fb,1)==0&&rx3_deck_quantize_on(fb,2)==0);
+  for(int i=0;i<70;i++)PX(20+i%40,740+i/40,255,69,24);                                       /* deck 1 indicator lit */
+  CHECK(rx3_deck_quantize_on(fb,1)==1&&rx3_deck_quantize_on(fb,2)==0);
+  for(int i=0;i<10;i++)PX(660+i,740,255,69,24);                                                /* a few stray pixels: still off */
+  CHECK(rx3_deck_quantize_on(fb,2)==0);
+  CHECK(rx3_deck_quantize_on(0,1)==0&&!rx3_deck_screen_visible(0));
+  /* The placeholder may only go on an empty slot: an empty deck shows quantize dimmed (grey), not red-orange. */
+  memset(fb,0,(size_t)FW_W*FW_H*4);
+  CHECK(rx3_deck_quantize_slot_empty(fb,1)&&rx3_deck_quantize_slot_empty(fb,2));
+  for(int i=0;i<60;i++)PX(660+i%40,740+i/40,99,99,99);                                         /* grey "QUANTIZE" */
+  CHECK(rx3_deck_quantize_slot_empty(fb,1)&&!rx3_deck_quantize_slot_empty(fb,2)&&!rx3_deck_quantize_on(fb,2));
+  for(int i=0;i<70;i++)PX(20+i%40,740+i/40,255,69,24);
+  CHECK(!rx3_deck_quantize_slot_empty(fb,1));
+  PX(30,780,20,20,20);PX(31,780,20,20,20);memset(fb,0,(size_t)FW_W*FW_H*4);PX(30,780,30,30,30);
+  CHECK(rx3_deck_quantize_slot_empty(fb,1));                                                     /* a dark stray pixel is still empty */
+  free(fb);}
+
+ /* Scale kernels: every pixel's taps sum to exactly SK_ONE (flat areas stay flat), area alone has no negative
+    tap, taps stay inside the source, and the scales in use (1024x600 fit/stretch, her 800x480) all build. */
+ {static struct sk_tap t[2000];const int cases[][2]={{874,1280},{546,800},{1008,1280},{788,1280},{435,800},{1920,1280}};
+  for(unsigned c=0;c<sizeof cases/sizeof cases[0];c++)for(int sharp=0;sharp<2;sharp++){
+   int out=cases[c][0],src=cases[c][1];CHECK(sk_build(t,out,src,sharp)==0);
+   for(int k=0;k<out;k++){int sum=0,neg=0;for(int i=0;i<t[k].n;i++){sum+=t[k].w[i];neg|=t[k].w[i]<0;}
+    if(sum!=SK_ONE||t[k].start<0||t[k].start+t[k].n>src||(!sharp&&neg)){CHECK(0);fprintf(stderr,"  case %d->%d sharp %d k %d\n",src,out,sharp,k);break;}}}
+  CHECK(sk_build(t,300,1280,1)==-1);                                   /* too small a scale: caller falls back */
+  /* No firmware column is dropped: every 1-px line reaches some output pixel at >= 1/3 strength (bilinear's two
+     taps skip some columns entirely at this scale). */
+  sk_build(t,874,1280,0);static int best[1280];
+  for(int k=0;k<874;k++)for(int i=0;i<t[k].n;i++)if(t[k].w[i]>best[t[k].start+i])best[t[k].start+i]=t[k].w[i];
+  int worst=SK_ONE;for(int x=0;x<1280;x++)if(best[x]<worst)worst=best[x];
+  CHECK(worst>=SK_ONE/3);}
 
  if(fails){fprintf(stderr,"%d check(s) failed\n",fails);return 1;}
  puts("test-layout: ok");return 0;
