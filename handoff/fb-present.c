@@ -175,29 +175,8 @@ static void v9_recolour_keyboard(void){
   }
  }
 }
-/* Deck QUANTIZE placeholder (after wilfredilagan/full-touch-ui-xdj-rx3): the firmware shows nothing in the slot
-   under SINGLE while quantize is off, so on the deck screen a dim "QUANTIZE" marks where to tap (touch-bridge.c).
-   deck_quantize_prepare() runs before scaling and makes the whole label band rescale when any of it changes, so the
-   label is drawn once onto a clean picture; deck_quantize_draw() then paints it into the canvas. */
-static int dq_show[3];
-static void dq_band(int d,int *y0,int *y1){int x,y,w,h;deck_quantize_rect(d,&x,&y,&w,&h);
- *y0=L.cy+(int)(y*L.sy);*y1=L.cy+(int)((y+28)*L.sy)+1;if(*y1>L.cy+L.ch)*y1=L.cy+L.ch;}
-static void deck_quantize_prepare(int detect,int changed){
- int deck=detect?rx3_deck_screen_visible((const unsigned char*)prev):0;
- for(int d=1;d<=2;d++){
-  int show=detect?deck&&rx3_deck_quantize_slot_empty((const unsigned char*)prev,d):dq_show[d],y0,y1,any=changed||show!=dq_show[d];dq_band(d,&y0,&y1);
-  for(int y=y0;y<y1&&!any;y++)any=outdirty[y];
-  if(any)for(int y=y0;y<y1;y++)outdirty[y]=1;
-  dq_show[d]=show;}
-}
-static void deck_quantize_draw(void){
- for(int d=1;d<=2;d++){if(!dq_show[d])continue;int x,y,w,h,y0,y1;deck_quantize_rect(d,&x,&y,&w,&h);dq_band(d,&y0,&y1);
-  if(!outdirty[y0])continue;
-  int size=(int)(13*L.sy+0.5);if(size<7)size=7;      /* the firmware's own label: caps ~9 px of 800 */
-  label_into(canvas,L.cx+(int)((x+w/2)*L.sx),L.cy+(int)((y+12)*L.sy),"QUANTIZE",size,0x484848);}
-}
 /* ---- In-frame touch UI (pi-controls.h): drawn into comp, a copy of the firmware frame, which is what gets scaled.
-   prev stays the firmware's own picture (screen detection and the deck QUANTIZE placeholder read it); comp follows it
+   prev stays the firmware's own picture (screen detection reads it); comp follows it
    row for row and carries the buttons on top. Everything drawn is opaque, so redrawing over itself is harmless. */
 static uint32_t *comp;
 #define UI_FILL 0x393c39      /* the RX3's own button face (MY SETTINGS MENU) */
@@ -277,6 +256,23 @@ static int cfx_poll(void){
 static int cfx_row_here(int y){const unsigned char *fb=(const unsigned char*)prev;
  return ui_grey(ui_px(fb,100,y-2),49,4)&&ui_grey(ui_px(fb,100,y+CFX_ROW_H),49,4);}
 static void cfx_mark(void){for(int d=0;d<2;d++)for(int y=cfx_row_y[d]-2;y<=cfx_row_y[d]+CFX_ROW_H;y++)rowdirty[y]=1;}
+/* VINYL / SLIP / Q per deck (pi-controls.h), lit from the firmware's LED table, read at most every 50 ms. */
+static unsigned db_on;static long db_next;
+static int db_poll(void){
+ long t=now_us();if(t<db_next)return 0;db_next=t+50000;
+ unsigned char b[16+64*2*8];unsigned on=0;FILE *f=fopen(RX3_ROOT_PATH "/tmp/rx3-leds","rb");
+ if(f){size_t n=fread(b,1,sizeof b,f);fclose(f);
+  if(n==sizeof b&&!memcmp(b,"RXL1",4))for(int d=1;d<=2;d++)for(int i=0;i<DB_N;i++){const unsigned char *e=b+16+(db_led[i]*2+d-1)*8;
+   if(e[0]&&e[2]==0&&(e[1]==1||e[1]==2))on|=1u<<((d-1)*DB_N+i);}
+  else return 0;}           /* a torn or short read: keep what is shown */
+ if(on==db_on)return 0;db_on=on;return 1;}
+static void db_mark(void){for(int y=DB_Y;y<DB_Y+DB_H;y++)rowdirty[y]=1;}
+static void db_draw(void){
+ if(ui_scr!=SCR_DECK||!band_dirty(DB_Y,DB_H))return;
+ for(int d=1;d<=2;d++){if(!deck_bar_here((const unsigned char*)prev,d))continue;
+  for(int i=0;i<DB_N;i++){int x,y,w,h,on=(db_on>>((d-1)*DB_N+i))&1;deck_button_rect(d,i,&x,&y,&w,&h);
+   fw_button(x,y,w,h,on?UI_BLUE:UI_FILL,!on);fw_text(x+w/2,y+h/2,db_label[i],16,on?0xffffff:UI_INK);}}
+}
 static void cfx_draw(void){
  if(ui_scr!=SCR_DECK||!cfx_name[0])return;
  for(int d=0;d<2;d++){int y=cfx_row_y[d];if(!band_dirty(y,CFX_ROW_H)||!cfx_row_here(y))continue;
@@ -294,8 +290,9 @@ static void ui_mark(void){
 static void ui_frame(int took,int all,const struct ui_state *st){
  if(took){ui_scr=rx3_screen((const unsigned char*)prev);ui_slot=ui_scr==SCR_SOURCE?ui_row_slot(ui_source_row((const unsigned char*)prev)):0;}
  unsigned sig=(unsigned)ui_scr|(unsigned)ui_slot<<4|(st->pressed&0xff)<<8|(st->shutdown_progress&0x7f)<<16|((unsigned)(st->ui_nav+1)&15)<<24;
- if(sig!=ui_last||all){ui_mark();cfx_mark();ui_last=sig;}
+ if(sig!=ui_last||all){ui_mark();cfx_mark();db_mark();ui_last=sig;}
  if(cfx_poll())cfx_mark();
+ if(db_poll())db_mark();
  for(int y=0;y<FW_H;y++)if(rowdirty[y])memcpy(comp+(size_t)y*FW_W,prev+(size_t)y*FW_W,FW_W*4);
  int active=ui_nav_active(ui_scr,st->ui_nav),x,y,w,h;
  for(int i=0;i<UI_NAV&&!L.nw;i++){if(!ui_nav_rect(ui_scr,i,&x,&y,&w,&h)||!band_dirty(y,h))continue;
@@ -309,6 +306,7 @@ static void ui_frame(int took,int all,const struct ui_state *st){
   if(band_dirty(y,h)){if((st->pressed>>UI_POWER)&1)fw_hold(x,y,w,h,st->shutdown_progress,"POWER OFF",18);
    else{fw_button(x,y,w,h,UI_FILL,1);fw_text(x+w/2,y+h/2,"POWER OFF",18,UI_INK);}}}
  cfx_draw();
+ db_draw();
 }
 /* Side column (pi-controls.h): drawn into the chrome at the panel's resolution, redrawn when the lit or pressed
    button changes. Returns 1 when it changed (the caller then refreshes the rows). */
@@ -582,10 +580,8 @@ int main(int argc,char**argv){
   if(area_mode){for(int j=0;j<L.ch;j++)for(int t=0;t<vk[j].n;t++)if(rowdirty[vk[j].start+t]){outdirty[L.cy+j]=1;break;}}
   else for(int j=0;j<L.ch;j++)if(rowdirty[sy0[j]]||rowdirty[sy0[j]+1])outdirty[L.cy+j]=1;
   if(moved){for(int y=last_cury;y<last_cury+22;y++)if(y>=0&&y<L.LH)outdirty[y]=1;for(int y=cury;y<cury+22;y++)if(y>=0&&y<L.LH)outdirty[y]=1;}
-  deck_quantize_prepare(newframe||first||startup_refresh,first||startup_refresh);
   scale_into_canvas();
   v9_recolour_keyboard();
-  deck_quantize_draw();
   long ts=now_us();s_sum+=ts-t0;
   restore_chrome();if(curx>-100)draw_cursor(curx,cury);last_curx=curx;last_cury=cury;
   rotate_out(back,W,H,f.line_length,bpp16);

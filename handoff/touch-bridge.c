@@ -51,6 +51,8 @@ static void shortcut_open(void){command(0x210,0,0,0,0);command(0x210,2,0,0,0);}
    the press, an earlier release cancels). Never send its code 1 "long-pressed" event without a press. */
 #define K_USB_STOP 0x8002
 #define R_UI 100                 /* finger region of in-frame item i: R_UI + i */
+#define R_DECKBTN -100           /* deck button: R_DECKBTN - ((deck-1)*DB_N + button) */
+static void deck_button_up(int region){int k=R_DECKBTN-region;command(db_key[k%DB_N],2,k/DB_N+1,0,0);}
 int main(int argc,char**argv){
  if(argc<3)return 2;
  int replay=!strcmp(argv[1],"--replay"),mouse=!strcmp(argv[1],"--mouse");if(mouse){if(argc<4)return 2;argv++;}
@@ -99,21 +101,20 @@ int main(int argc,char**argv){
    if(fwx<0)fwx=0;if(fwx>FW_W-1)fwx=FW_W-1;if(fwy<0)fwy=0;if(fwy>FW_H-1)fwy=FW_H-1;
    int in_picture=lx>=L.cx&&lx<L.cx+L.cw&&ly>=L.cy&&ly<L.cy+L.ch;
    if(f->down&&!f->active){f->active=1;f->escalated=0;f->down_at=millis();
-    /* The in-frame UI first (only what the presenter shows on this screen), then the deck QUANTIZE slot, then the
-       firmware's own touch screen. */
+    /* The in-frame UI first (only what the presenter shows on this screen), then the deck buttons (VINYL / SLIP /
+       Q), then the firmware's own touch screen. */
     int scr=rx3_screen(source_fb),slot=scr==SCR_SOURCE?ui_row_slot(ui_source_row(source_fb)):0;
-    int item=ui_col_at(&L,lx,ly);
+    int item=ui_col_at(&L,lx,ly),db,dd=0;
     if(item<0&&in_picture)item=ui_item_at(scr,slot,!L.nw,fwx,fwy);
     if(item>=0){f->region=R_UI+item;state->pressed|=1u<<item;
      if(item==UI_MENU)command(0x206,0,0,0,0);   /* held like the hardware key: the firmware opens UTILITY on a hold */
      if(item==UI_EJECT){f->slot=slot;state->shutdown_progress=0;command(K_USB_STOP,0,slot,0,0);fprintf(stderr,"EJECT USB%d: held\n",slot);}
      if(item==UI_POWER)state->shutdown_progress=0;
-    }else if(in_picture&&deck_quantize_at(fwx,fwy)&&scr==SCR_DECK){
-     /* Deck QUANTIZE slot on the deck screen: the deck's own key, held while the finger is down; the touch itself
-        is not forwarded (the firmware binds nothing there). */
-     int d=deck_quantize_at(fwx,fwy);f->region=-10-d;
-     command(K_DECK_QUANTIZE,0,d,0,0);
-     fprintf(stderr,"deck %d QUANTIZE\n",d);
+    }else if(in_picture&&scr==SCR_DECK&&(db=deck_button_at(fwx,fwy,&dd))>=0&&deck_bar_here(source_fb,dd)){
+     /* VINYL / SLIP / Q: the deck's own key, held while the finger is down; the touch is not forwarded. */
+     f->region=R_DECKBTN-((dd-1)*DB_N+db);
+     command(db_key[db],0,dd,0,0);
+     fprintf(stderr,"deck %d %s\n",dd,db_label[db]);
     }else if(in_picture&&source<0){source=i;f->region=0;}
     else f->region=-1;
     fprintf(stderr,"touch begin slot=%d logical=%d,%d firmware=%d,%d screen=%d region=%d\n",i,lx,ly,fwx,fwy,scr,f->region);
@@ -130,19 +131,22 @@ int main(int argc,char**argv){
    }
    if(f->active&&!f->down){
     if(f->region>=R_UI){int item=f->region-R_UI;state->pressed&=~(1u<<item);
-     if(item<UI_NAV&&!f->escalated){command(ui_nav_key[item],0,0,0,0);command(ui_nav_key[item],2,0,0,0);state->ui_nav=item;}
+     if(item<UI_NAV&&!f->escalated){command(ui_nav_key[item],0,0,0,0);command(ui_nav_key[item],2,0,0,0);
+      /* Only the browse buttons are remembered: SOURCE (tapped again: back to the screen before) and SEARCH are told
+         by the screen itself, and the browse screen they lead back to keeps its own button lit. */
+      if(item==UI_BROWSE||item==UI_TAGLIST||item==UI_PLAYLIST)state->ui_nav=item;}
      if(item==UI_MENU)command(0x206,2,0,0,0);
      if(item==UI_SHORTCUT)shortcut_open();
      if(item==UI_EJECT&&!f->escalated){command(K_USB_STOP,2,f->slot,0,0);fprintf(stderr,"EJECT USB%d: released early, cancelled\n",f->slot);}
      if(item==UI_EJECT||item==UI_POWER)state->shutdown_progress=0;}
-    if(f->region<=-11)command(K_DECK_QUANTIZE,2,-10-f->region,0,0);
+    if(f->region<=R_DECKBTN)deck_button_up(f->region);
     if(source==i){source=-1;release=10;}f->active=0;
    }
   }
   if(source>=0||release){struct report r={source>=0,0,37+(FW_W-ux)*3976/FW_W,72+uy*3856/FW_H};if(write(out,&r,sizeof(r))!=sizeof(r))perror("touch report");if(source<0)release--;}
  }
  for(int i=0;i<10;i++)if(fingers[i].active){struct finger *f=&fingers[i];   /* let go of anything still held */
-  if(f->region<=-11)command(K_DECK_QUANTIZE,2,-10-f->region,0,0);
+  if(f->region<=R_DECKBTN)deck_button_up(f->region);
   if(f->region==R_UI+UI_EJECT)command(K_USB_STOP,2,f->slot,0,0);
   if(f->region==R_UI+UI_MENU)command(0x206,2,0,0,0);}
  state->pressed=0;state->shutdown_progress=0;

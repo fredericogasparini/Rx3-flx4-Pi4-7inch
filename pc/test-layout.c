@@ -76,11 +76,13 @@ int main(void){
   CHECK(logical_to_firmware(&c,c.cx+c.cw-1,c.cy+c.ch-1,&fx,&fy)==1&&fx>=1278&&fy>=798);
   CHECK(logical_to_firmware(&c,c.cx-1,c.cy+10,&fx,&fy)==0);}
 
- /* Deck QUANTIZE slot (under SINGLE): x 12-103, y 728-787 on deck 1, +640 on deck 2. */
- CHECK(deck_quantize_at(12,728)==1&&deck_quantize_at(103,787)==1&&deck_quantize_at(652,760)==2);
- CHECK(deck_quantize_at(11,760)==0&&deck_quantize_at(104,760)==0&&deck_quantize_at(50,727)==0&&deck_quantize_at(50,788)==0);
- CHECK(deck_quantize_at(400,760)==0);
- {int x,y,w,h;deck_quantize_rect(2,&x,&y,&w,&h);CHECK(x==652&&y==728&&w==92&&h==60);}
+ /* Deck buttons VINYL / SLIP / Q: right end of each title bar (y 584-633, deck 1 ends at 628), in order, inside it. */
+ {int x,y,w,h,d=0,px=0;
+  for(int dk=1;dk<=2;dk++)for(int i=0;i<DB_N;i++){deck_button_rect(dk,i,&x,&y,&w,&h);
+   CHECK(y>=584&&y+h<=634&&x>=106+640*(dk-1)&&x+w<=629+640*(dk-1));if(i)CHECK(x>px);px=x+w;
+   CHECK(deck_button_at(x,y,&d)==i&&d==dk&&deck_button_at(x+w-1,y+h-1,&d)==i&&d==dk);}
+  deck_button_rect(1,DB_Q,&x,&y,&w,&h);CHECK(x+w==DB_RIGHT);
+  CHECK(deck_button_at(300,600,&d)<0&&deck_button_at(600,583,&d)<0&&deck_button_at(600,700,&d)<0);}
 
  /* Detectors on a synthetic firmware frame (BGRX bytes). */
  {unsigned char *fb=calloc((size_t)FW_W*FW_H,4);
@@ -90,22 +92,11 @@ int main(void){
   CHECK(rx3_deck_screen_visible(fb));
   for(int i=0;i<204-75;i++)PX(36+i%44,650+i/44,230,230,230);                                  /* library: 204/0 */
   CHECK(!rx3_deck_screen_visible(fb));
-  memset(fb,0,(size_t)FW_W*FW_H*4);
-  CHECK(rx3_deck_quantize_on(fb,1)==0&&rx3_deck_quantize_on(fb,2)==0);
-  for(int i=0;i<70;i++)PX(20+i%40,740+i/40,255,69,24);                                       /* deck 1 indicator lit */
-  CHECK(rx3_deck_quantize_on(fb,1)==1&&rx3_deck_quantize_on(fb,2)==0);
-  for(int i=0;i<10;i++)PX(660+i,740,255,69,24);                                                /* a few stray pixels: still off */
-  CHECK(rx3_deck_quantize_on(fb,2)==0);
-  CHECK(rx3_deck_quantize_on(0,1)==0&&!rx3_deck_screen_visible(0));
-  /* The placeholder may only go on an empty slot: an empty deck shows quantize dimmed (grey), not red-orange. */
-  memset(fb,0,(size_t)FW_W*FW_H*4);
-  CHECK(rx3_deck_quantize_slot_empty(fb,1)&&rx3_deck_quantize_slot_empty(fb,2));
-  for(int i=0;i<60;i++)PX(660+i%40,740+i/40,99,99,99);                                         /* grey "QUANTIZE" */
-  CHECK(rx3_deck_quantize_slot_empty(fb,1)&&!rx3_deck_quantize_slot_empty(fb,2)&&!rx3_deck_quantize_on(fb,2));
-  for(int i=0;i<70;i++)PX(20+i%40,740+i/40,255,69,24);
-  CHECK(!rx3_deck_quantize_slot_empty(fb,1));
-  PX(30,780,20,20,20);PX(31,780,20,20,20);memset(fb,0,(size_t)FW_W*FW_H*4);PX(30,780,30,30,30);
-  CHECK(rx3_deck_quantize_slot_empty(fb,1));                                                     /* a dark stray pixel is still empty */
+  CHECK(!rx3_deck_screen_visible(0));
+  /* The deck buttons only go on a drawn title bar. */
+  memset(fb,0,(size_t)FW_W*FW_H*4);CHECK(!deck_bar_here(fb,1)&&!deck_bar_here(0,1));
+  for(int y=584;y<634;y++)for(int x=106;x<629;x++)PX(x,y,33,32,33);
+  CHECK(deck_bar_here(fb,1)&&!deck_bar_here(fb,2));
   free(fb);}
 
  /* Scale kernels: every pixel's taps sum to exactly SK_ONE (flat areas stay flat), area alone has no negative

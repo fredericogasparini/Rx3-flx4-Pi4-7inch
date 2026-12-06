@@ -19,7 +19,7 @@
 struct command {int key,operation,channel,value;float analog;int extra;};
 /* Shared between the touch bridge (writes) and the presenter (draws). level[], headphone_cue and shutdown_show are
    unused leftovers kept in place. pressed: bit per in-frame UI item (UI_*) under a finger; shutdown_progress: 0-100
-   of the hold on EJECT or POWER OFF; ui_nav: the last top-bar button tapped (UI_SOURCE..UI_SEARCH, or -1). */
+   of the hold on EJECT or POWER OFF; ui_nav: the last of BROWSE, TAG LIST, PLAYLIST tapped (or -1). */
 struct ui_state {unsigned magic;float level[6];unsigned pressed;unsigned headphone_cue;int cursor_x,cursor_y,cursor_visible;unsigned shutdown_show,shutdown_progress;int ui_nav;};
 struct layout {int W,H,rot,LW,LH,cx,cy,cw,ch,nx,nw;double s,sx,sy;};   /* nx,nw: the side button column (nw 0: none) */
 static struct layout make_layout(int W,int H,int rot){
@@ -71,27 +71,27 @@ static int rx3_deck_screen_visible(const unsigned char *fb){
   if(lit<75-18||lit>75+18)return 0;}
  return 1;
 }
-/* Deck QUANTIZE (after wilfredilagan/full-touch-ui-xdj-rx3, MIT): the firmware draws "QUANTIZE" and the beat value
-   in red-orange (255,69,24) in the slot under SINGLE only while it is on, but never binds a touch to it. A tap there
-   on the deck screen sends the deck's own key (0x410b, DeckQuantize) on its channel, as SHIFT + headphone CUE does
-   on the FLX4. Slot in firmware pixels: x 12-103, y 728-787 for deck 1, 640 px right for deck 2. */
-#define K_DECK_QUANTIZE 0x410b
-static void deck_quantize_rect(int deck,int*x,int*y,int*w,int*h){*x=12+640*(deck-1);*y=728;*w=92;*h=60;}
-static int deck_quantize_at(int fwx,int fwy){
- for(int d=1;d<=2;d++){int x,y,w,h;deck_quantize_rect(d,&x,&y,&w,&h);if(fwx>=x&&fwx<x+w&&fwy>=y&&fwy<y+h)return d;}
- return 0;}
-static int rx3_deck_quantize_on(const unsigned char *fb,int deck){
- if(!fb)return 0;int x0,y0,w,h,n=0;deck_quantize_rect(deck,&x0,&y0,&w,&h);
- for(int y=y0;y<y0+h;y++)for(int x=x0;x<x0+w;x++){const unsigned char *p=fb+((size_t)y*FW_W+x)*4;n+=p[2]>200&&p[1]>30&&p[1]<110&&p[0]<70;}
- return n>=30;   /* measured lit: ~170 px of (255,69,24)/(239,65,16) */
-}
-/* Nothing drawn in the slot at all: quantize off. (On a deck without a track the firmware draws it grey, which
-   rx3_deck_quantize_on() does not count as on, so the placeholder must test for an empty slot, not for "not lit".) */
-static int rx3_deck_quantize_slot_empty(const unsigned char *fb,int deck){
- if(!fb)return 0;int x0,y0,w,h,n=0;deck_quantize_rect(deck,&x0,&y0,&w,&h);
- for(int y=y0;y<y0+h;y++)for(int x=x0;x<x0+w;x++){const unsigned char *p=fb+((size_t)y*FW_W+x)*4;n+=p[0]>48||p[1]>48||p[2]>48;}
- return n<10;
-}
+/* Deck buttons VINYL / SLIP / Q (after wilfredilagan/full-touch-ui-xdj-rx3, MIT, which has VINYL / SLIP / MT): at
+   the right end of each deck's title bar on the deck screen (bar y 584-633, deck 1 x 106-628, deck 2 640 px right).
+   A tap holds the deck's own key (JOG MODE, SLIP, QUANTIZE) while the finger is down; the presenter lights a button
+   from the firmware's LED for it (ids 3 Vinyl, 11 Slip, 12 Quantize in /tmp/rx3-leds). */
+enum {DB_VINYL,DB_SLIP,DB_Q,DB_N};
+static const int db_key[DB_N]={0x4104,0x4110,0x410b};
+static const int db_led[DB_N]={3,11,12};
+static const char *const db_label[DB_N]={"VINYL","SLIP","Q"};
+static const int db_w[DB_N]={60,50,40};
+#define DB_Y 588
+#define DB_H 42
+#define DB_GAP 4
+#define DB_RIGHT 622
+static void deck_button_rect(int deck,int i,int *x,int *y,int *w,int *h){
+ int r=DB_RIGHT+640*(deck-1);for(int k=DB_N-1;k>i;k--)r-=db_w[k]+DB_GAP;
+ *x=r-db_w[i];*y=DB_Y;*w=db_w[i];*h=DB_H;}
+/* The button (DB_*) at a firmware point, and its deck; -1 for none. */
+static int deck_button_at(int fx,int fy,int *deck){
+ for(int d=1;d<=2;d++)for(int i=0;i<DB_N;i++){int x,y,w,h;deck_button_rect(d,i,&x,&y,&w,&h);
+  if(fx>=x&&fx<x+w&&fy>=y&&fy<y+h){*deck=d;return i;}}
+ return -1;}
 /* ---- In-frame touch UI (after wilfredilagan/full-touch-ui-xdj-rx3, MIT) ----
    The presenter draws these into its copy of the firmware frame before scaling (so they scale with the picture, in
    the RX3's own flat style), and the touch bridge takes the touches on them instead of passing them to the firmware.
@@ -123,6 +123,9 @@ static int ui_count(const unsigned char *fb,int x0,int y0,int x1,int y1,int whit
  int n=0;for(int y=y0;y<y1;y+=2)for(int x=x0;x<x1;x+=2){const unsigned char *p=ui_px(fb,x,y);
   n+=white?(p[0]>170&&p[1]>170&&p[2]>170):(p[0]<8&&p[1]<8&&p[2]<8);}
  return n;}
+/* The firmware drew deck d's title bar (grey 33 at its top edge, left of the buttons). */
+static int deck_bar_here(const unsigned char *fb,int d){
+ int x,y,w,h;deck_button_rect(d,DB_VINYL,&x,&y,&w,&h);return fb&&ui_grey(ui_px(fb,x-8,586),33,4)&&ui_grey(ui_px(fb,x+w,629),33,4);}
 /* Header at (800,25): the browse screens paint it (24,24,24), the others leave it black. Then: a black search field
    (140..700 x 10..42) makes it SEARCH; the deck (and INFO) screen has its TRACK labels; SOURCE, UTILITY and SHORTCUT
    differ in the header pixel at (50,25) (255 / 148 / 148) and in the size of their white title (measured 119 / 87 /
