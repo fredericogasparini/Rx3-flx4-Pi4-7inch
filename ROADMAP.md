@@ -12,7 +12,7 @@ DDJ-FLX4.
 | Item | Why | Effort |
 |---|---|---|
 | **Run it on a Pi 4 with the 1024x600 panel** | Everything the fork added was tested in the PC emulator only: display, USB touch axes, presenter CPU cost, POWER OFF, EJECT, crossfader sound, level meters on the real audio path. See [STATUS.md](STATUS.md#still-to-check-on-a-pi) | S |
-| **Publish the fork** | Waiting for mikayla-fox's permission (her repository has no licence) | S |
+| ~~Publish the fork~~ | Done 2026-12-06, with mikayla-fox's permission: [fredericogasparini/Rx3-flx4-Pi4-7inch](https://github.com/fredericogasparini/Rx3-flx4-Pi4-7inch) | S |
 | ~~MASTER TEMPO touch button~~ | **Dropped** | — |
 | ~~Stick names on screen~~ | **Dropped** | — |
 | ~~SHIFT + LOAD~~ | **Dropped** | — |

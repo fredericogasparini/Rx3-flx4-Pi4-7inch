@@ -67,7 +67,7 @@ Pioneer's public downloads, builds the runtime and the host helpers, and enables
 itself.
 
 ```bash
-git clone <this repository's URL> ~/rx3
+git clone https://github.com/fredericogasparini/Rx3-flx4-Pi4-7inch.git ~/rx3
 cd ~/rx3
 bash install-rx3.sh --fresh --display hdmi --fit fit
 sudo reboot
@@ -81,7 +81,7 @@ Those options are for a 1024x600 HDMI panel with USB touch. For the original 7-i
 Use a separate new checkout, so the old one stays available:
 
 ```bash
-git clone <this repository's URL> ~/rx3-new
+git clone https://github.com/fredericogasparini/Rx3-flx4-Pi4-7inch.git ~/rx3-new
 cd ~/rx3-new
 cp ~/rx3/handoff/rx3.conf ~/rx3/handoff/rx3-display.conf handoff/ 2>/dev/null
 bash install-rx3.sh --update

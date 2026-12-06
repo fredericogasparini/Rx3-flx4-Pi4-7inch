@@ -11,7 +11,7 @@ particular username: the scripts work out where they live and which account owns
 ## 1. Get the files and the packages
 
 ```bash
-git clone <this repository's URL> ~/rx3
+git clone https://github.com/fredericogasparini/Rx3-flx4-Pi4-7inch.git ~/rx3
 cd ~/rx3/handoff
 chmod +x *.sh
 ./install.sh deps          # installs every Debian package this needs
