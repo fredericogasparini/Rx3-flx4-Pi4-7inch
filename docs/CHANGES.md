@@ -28,6 +28,8 @@ after that. Unless a change says otherwise, it has been tested only in the PC em
 - A side column has SOURCE, BROWSE, TAG LIST, PLAYLIST, SEARCH, MENU (hold it for UTILITY) and SHORTCUT. The
   button for the current screen is lit in the RX3's selection blue. Coming back from SOURCE lights the list
   screen you came from. If there is no spare width, the first five buttons go along the top of the picture.
+- Fixed: typing on the SEARCH keyboard could turn the SEARCH button's blue off. The result count is drawn where the
+  screen test looked for the grey header; it now looks in the gap between the AND icon and the recording timer.
 - EJECT USBn on the SOURCE screen: hold it for 2 s. POWER OFF on the UTILITY screen: hold it for 3 s.
 - VINYL, SLIP and Q (QUANTIZE) sit at the right end of each deck's title bar. Wilfred's version has MT here
   instead of Q. Each button lights from the firmware's own LED (ids 3, 11 and 12). A touch holds the deck's key.

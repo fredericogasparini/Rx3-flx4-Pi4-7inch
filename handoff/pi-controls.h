@@ -131,13 +131,15 @@ static int deck_button_at(int fx,int fy,int *deck){
 /* The firmware drew deck d's title bar (grey 33 at its top edge, left of the buttons). */
 static int deck_bar_here(const unsigned char *fb,int d){
  int x,y,w,h;deck_button_rect(d,DB_VINYL,&x,&y,&w,&h);return fb&&ui_grey(ui_px(fb,x-8,586),33,4)&&ui_grey(ui_px(fb,x+w,629),33,4);}
-/* Header at (800,25): the browse screens paint it (24,24,24), the others leave it black. Then: a black search field
+/* Header at (945,25): the browse screens paint it (24,24,24), the others leave it black. (Not further left: the
+   SEARCH screen's result count is centred near x 810 and grows with its digits, and a "3" there read as no header.
+   945 sits in the gap between the AND filter icon and the recording timer, x 919..970.) Then: a black search field
    (140..700 x 10..42) makes it SEARCH; the deck (and INFO) screen has its TRACK labels; SOURCE, UTILITY and SHORTCUT
    differ in the header pixel at (50,25) (255 / 148 / 148) and in the size of their white title (measured 119 / 87 /
    147 lit samples; the deck's REMAIN label gives 86, hence the deck test first). */
 static int rx3_screen(const unsigned char *fb){
  if(!fb)return SCR_OTHER;
- const unsigned char *h=ui_px(fb,800,25);
+ const unsigned char *h=ui_px(fb,945,25);
  if(ui_grey(h,24,3))return ui_count(fb,140,10,700,42,0)>3000?SCR_SEARCH:SCR_BROWSE;
  if(rx3_deck_screen_visible(fb))return SCR_DECK;
  if(!ui_grey(h,0,6))return SCR_OTHER;
