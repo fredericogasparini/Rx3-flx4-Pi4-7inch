@@ -21,7 +21,7 @@ Usage: bash install-rx3.sh [--fresh|--update] [display options]
   --filter bilinear|area-sharp|area|nearest
                             The presenter's scaling filter
 For a 1024x600 HDMI panel with USB touch:
-  bash install-rx3.sh --fresh --display hdmi --fit fit --filter area-sharp
+  bash install-rx3.sh --fresh --display hdmi --fit fit
 USAGE
 }
 mode=--fresh

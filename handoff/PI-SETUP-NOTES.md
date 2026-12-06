@@ -132,6 +132,12 @@ Measured with `vcgencmd pmic_read_adc` (VDD_CORE current x volt, 15 s averages),
 - PC (qemu-user, deck screen, both decks playing): 32 bpp 180 % at ~59 fps; 16 bpp 141-163 % at 50-56 fps, about
   6 % less per frame. rbpi4b on a Pi 4: 67 % -> 36 % of a core. Their known artifact (deck-1 bottom strip right
   edge faint) was not seen here; the grey band at the panel bottom on some screens is the firmware's, at 32 too.
+- The shim is now built -mfpu=neon -mfloat-abi=softfp (core-register calls, like soft-float; the float maths in
+  control-shim now runs on VFP instead of __aeabi_f* calls). bytes_differ (64 bytes per step) and widen_row
+  (vshrn/vst4, 8 px per step) are NEON; RX3_NO_NEON builds the C reference. Watch "compare+copy avg us" in the
+  player log on the Pi.
+- fb-present: row_to_565 is a branch-free loop for rotation 0 to a 16-bit fb, vectorised at -O3 (PC: 0.50 ms ->
+  0.03 ms per 1024x600 frame).
 
 ## Button lights from the firmware (2026-10-01)
 

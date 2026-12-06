@@ -364,10 +364,15 @@ static inline void put(unsigned char *line,int px,uint32_t c,int bpp16){
 /* Canvas (upright) -> panel rows, for the bands of rows that changed. Rotations 90/270 are a transpose, done
    in 32x32 tiles so every cache line fetched from the canvas is used up before it is evicted, and with NEON
    4x4 transposes inside each tile where the target is 32-bit. */
+/* One canvas row to a 16-bit panel row. A loop of its own, with no branch inside, so the compiler vectorises it
+   (NEON on the Pi): a 16-bit framebuffer is what the Pi 4's HDMI usually gets. */
+static void row_to_565(uint16_t *restrict o,const uint32_t *restrict c,int n){
+ for(int i=0;i<n;i++){uint32_t v=c[i];o[i]=(uint16_t)(((v>>8)&0xf800)|((v>>5)&0x07e0)|((v>>3)&0x001f));}}
 static void rotate_out(unsigned char *back,int W,int H,int pitch,int bpp16){
  if(L.rot==0||L.rot==180){
   for(int py=0;py<H;py++){int ly=L.rot?L.LH-1-py:py;if(!outdirty[ly])continue;unsigned char *line=back+(size_t)py*pitch;const uint32_t *row=canvas+(size_t)ly*L.LW;
-   if(!bpp16&&L.rot==0)memcpy(line,row,(size_t)W*4);else for(int px=0;px<W;px++)put(line,px,row[L.rot?L.LW-1-px:px],bpp16);}
+   if(L.rot==0){if(bpp16)row_to_565((uint16_t*)line,row,W);else memcpy(line,row,(size_t)W*4);}
+   else for(int px=0;px<W;px++)put(line,px,row[L.LW-1-px],bpp16);}
   return;}
  enum{T=32};
  for(int lyb=0;lyb<L.LH;lyb+=T){

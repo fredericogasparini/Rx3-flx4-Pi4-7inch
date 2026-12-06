@@ -7,7 +7,7 @@ done since. Effort: S = an evening, M = a few sessions, L = open-ended (reverse 
 
 | Item | Why | Effort |
 |---|---|---|
-| **Run it on a Pi 4 with the 1024x600 panel** | Everything the fork added was tested in the PC emulator only: display, USB touch axes, `area-sharp` CPU cost, POWER OFF, EJECT, crossfader sound, level meters on the real audio path. See [STATUS.md](STATUS.md#still-to-check-on-a-pi) | S |
+| **Run it on a Pi 4 with the 1024x600 panel** | Everything the fork added was tested in the PC emulator only: display, USB touch axes, presenter CPU cost, POWER OFF, EJECT, crossfader sound, level meters on the real audio path. See [STATUS.md](STATUS.md#still-to-check-on-a-pi) | S |
 | **Publish the fork** | Waiting for mikayla-fox's permission (her repository has no licence) | S |
 | MASTER TEMPO touch button | The RX3's key lock has no FLX4 control and no touch button yet; wilfred's UI puts MT where this fork has Q | S |
 | Stick names on screen | The SOURCE screen shows USB1/USB2 only; the labels are already in `/tmp/rx3-labels` | S |

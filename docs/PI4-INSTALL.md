@@ -38,7 +38,7 @@ old checkout has local settings, copy `handoff/rx3.conf` and, if present,
 | Original 7-inch DSI, 800×480 | Default or `--display dsi` | Existing Pi 4 baseline tested with automatic display selection |
 | Raspberry Pi Touch Display 2 on Pi 5 | `--display dsi --rotate 270 --touch auto` for the tested mounting orientation | Existing install switched from HDMI. RX3 started upright and SOURCE and BROWSE touch alignment passed. |
 | Other OS-supported DSI panels | `--display dsi`, with `--rotate 90` or `270` if needed | Trial |
-| 1024×600 HDMI panel with USB touch (this fork) | `--display hdmi --fit fit --filter area-sharp` | PC emulator only; not yet on a Pi |
+| 1024×600 HDMI panel with USB touch (this fork) | `--display hdmi --fit fit` | PC emulator only; not yet on a Pi |
 | Other HDMI monitors or HDMI panels with USB touch | `--display hdmi`, with `--fit fit` to keep the 16:10 shape | Trial |
 | Specific framebuffer | `--framebuffer /dev/fb1`, using the device your Pi reports | Trial |
 
@@ -75,7 +75,7 @@ completed hold shuts down the Pi.
 Check the FLX4: BROWSE-knob push from the deck screen (must open the library), rotary scrolling and push to load,
 playback with both audio channels and headphones, the four-beat loop and exit, Gate Cue, Beat FX channel selection,
 and the fork's combos (SHIFT + jog, DELETE / MEMORY, SMART CFX, SMART FADER with the crossfader, TAP / AUTO). Compare
-the level meters with rekordbox. Look at `~/rx3-present.log` for the presenter's frame time with `area-sharp`.
+the level meters with rekordbox. Look at `~/rx3-present.log` for the presenter's frame time.
 
 ## Mapping detail
 

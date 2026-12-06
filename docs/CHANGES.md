@@ -99,12 +99,19 @@ after that. Unless a change says otherwise, it has been tested only in the PC em
 - In the emulator: the same picture, and about 6 % less CPU per frame (qemu on a PC hides the memory saving).
   rbpi4b measured 67 % of a core at 32 bpp and 36 % at 16 bpp on a Pi 4. **Still to measure here on a Pi.**
 - `pc/fw-depth.sh 16|32` switches an already built PC chroot.
+- The shim is built with NEON (`-mfpu=neon -mfloat-abi=softfp`, still call-compatible with the firmware). Its row
+  compare and the 565 → ARGB widening, which run on the firmware's own drawing thread every frame, use NEON
+  intrinsics; the C versions stay as the fallback (`RX3_NO_NEON`). Checked against them under qemu-arm for all
+  65536 colours and a one-bit change at every byte of a row.
+- The presenter converts to a 16-bit panel (what the Pi 4's HDMI framebuffer usually is) in a loop the compiler
+  vectorises, instead of a per-pixel call: about 18x faster on the PC, the same output. Rotations 90/180/270 are
+  unchanged.
 
 ## Still to check on a Pi
 
 - The 1024x600 HDMI panel: EDID, `RX3_DISPLAY=hdmi` and the USB touch axes.
-- The CPU cost of `area-sharp` at 60 fps.
+- The presenter's CPU at 60 fps with the default bilinear filter.
 - POWER OFF, and EJECT with a real stick (holding it, then removing it).
 - The new FLX4 combos and the VINYL / SLIP / Q buttons with the real firmware timing.
-- `install-rx3.sh` with `--fit fit --filter area-sharp`.
+- `install-rx3.sh` with `--fit fit`.
 - The CPU saving of the 16 bpp firmware depth.

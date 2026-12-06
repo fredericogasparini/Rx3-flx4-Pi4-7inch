@@ -29,17 +29,35 @@ static unsigned char *fbmap;static int fbmap_tried;static unsigned copies,copy_s
 static int fw_bpp;
 static int fw_depth(void){if(!fw_bpp)fw_bpp=(*(volatile unsigned*)0x1a3ab8==0xe3003801u)?16:32;return fw_bpp;}
 static unsigned short *shadow16;   /* the last 16-bit frame, to find the rows that changed */
+/* The row compare and the 565 -> 8888 widening run on the firmware's GUI thread every frame, so they use NEON when
+   the shim is built with it (-mfpu=neon -mfloat-abi=softfp: the calls the shim answers pass no floats, so it still
+   links with the firmware). The plain C versions are the reference and the fallback. */
+#if defined(__ARM_NEON) && !defined(RX3_NO_NEON)
+#include <arm_neon.h>
+static void widen_row(unsigned *dst,const unsigned short *src){
+ const uint8x8_t m5=vdup_n_u8(0xf8),m6=vdup_n_u8(0xfc),a=vdup_n_u8(0xff);
+ for(int i=0;i<RX3_FB_W;i+=8){uint16x8_t p=vld1q_u16(src+i);uint8x8x4_t o;
+  uint8x8_t r=vand_u8(vshrn_n_u16(p,8),m5),g=vand_u8(vshrn_n_u16(p,3),m6),b=vshl_n_u8(vmovn_u16(p),3);
+  o.val[0]=vorr_u8(b,vshr_n_u8(b,5));o.val[1]=vorr_u8(g,vshr_n_u8(g,6));o.val[2]=vorr_u8(r,vshr_n_u8(r,5));o.val[3]=a;
+  vst4_u8((uint8_t*)(dst+i),o);}}   /* bytes B, G, R, A: one little-endian ARGB word per pixel */
+/* Nonzero if the n bytes (a multiple of 64) differ. */
+static int bytes_differ(const unsigned *a,const unsigned *b,int n){
+ const uint8_t *p=(const uint8_t*)a,*q=(const uint8_t*)b;
+ for(int i=0;i<n;i+=64){uint8x16_t d=vorrq_u8(vorrq_u8(veorq_u8(vld1q_u8(p+i),vld1q_u8(q+i)),veorq_u8(vld1q_u8(p+i+16),vld1q_u8(q+i+16))),
+   vorrq_u8(veorq_u8(vld1q_u8(p+i+32),vld1q_u8(q+i+32)),veorq_u8(vld1q_u8(p+i+48),vld1q_u8(q+i+48))));
+  uint32x2_t f=vreinterpret_u32_u8(vorr_u8(vget_low_u8(d),vget_high_u8(d)));if(vget_lane_u32(f,0)|vget_lane_u32(f,1))return 1;}
+ return 0;}
+#else
 static void widen_row(unsigned *dst,const unsigned short *src){
  for(int i=0;i<RX3_FB_W;i++){unsigned p=src[i],r=p>>11,g=(p>>5)&63,b=p&31;
   dst[i]=0xff000000u|((r<<3|r>>2)<<16)|((g<<2|g>>4)<<8)|(b<<3|b>>2);}}
-/* Row compare, 32 bytes at a time; the snapshot only ever changes here, so equal rows need no copy. */
-static int row_differs(const unsigned *a,const unsigned *b){
- for(int i=0;i<RX3_FB_W;i+=8)if((a[i]^b[i])|(a[i+1]^b[i+1])|(a[i+2]^b[i+2])|(a[i+3]^b[i+3])|(a[i+4]^b[i+4])|(a[i+5]^b[i+5])|(a[i+6]^b[i+6])|(a[i+7]^b[i+7]))return 1;
+static int bytes_differ(const unsigned *a,const unsigned *b,int n){
+ for(int i=0;i<n/4;i+=8)if((a[i]^b[i])|(a[i+1]^b[i+1])|(a[i+2]^b[i+2])|(a[i+3]^b[i+3])|(a[i+4]^b[i+4])|(a[i+5]^b[i+5])|(a[i+6]^b[i+6])|(a[i+7]^b[i+7]))return 1;
  return 0;}
-/* The same for a 16-bit row (640 words). */
-static int row_differs16(const unsigned *a,const unsigned *b){
- for(int i=0;i<RX3_FB_W/2;i+=8)if((a[i]^b[i])|(a[i+1]^b[i+1])|(a[i+2]^b[i+2])|(a[i+3]^b[i+3])|(a[i+4]^b[i+4])|(a[i+5]^b[i+5])|(a[i+6]^b[i+6])|(a[i+7]^b[i+7]))return 1;
- return 0;}
+#endif
+/* Row compare; the snapshot (or the 16-bit shadow) only ever changes here, so equal rows need no copy. */
+static int row_differs(const unsigned *a,const unsigned *b){return bytes_differ(a,b,RX3_FB_W*4);}
+static int row_differs16(const unsigned *a,const unsigned *b){return bytes_differ(a,b,RX3_FB_W*2);}
 /* Frame pacing. The firmware draws its whole screen ~54 times a second whether or not anything changed; that drawing
    is most of the player's CPU and heat. A frame is "busy" when it changes at least BUSY_ROWS rows (a playing
    waveform, a scrolling list); a blinking light or a ticking counter is not. After 10 frames without a busy one, hold

@@ -69,7 +69,7 @@ itself.
 ```bash
 git clone <this repository's URL> ~/rx3
 cd ~/rx3
-bash install-rx3.sh --fresh --display hdmi --fit fit --filter area-sharp
+bash install-rx3.sh --fresh --display hdmi --fit fit
 sudo reboot
 ```
 
@@ -168,7 +168,7 @@ and are never installed on the Pi. You need Docker and a recovered firmware tree
 ```bash
 docker build -t rx3-pc pc                # once: the image with the ARM cross compiler and qemu
 sh pc/build-hostbin.sh                   # builds the presenter and touch bridge for the PC
-sh pc/run.sh --size 1024x600 --fit --touch mt --filter area-sharp
+sh pc/run.sh --size 1024x600 --fit --touch mt
 ```
 
 `sh pc/run.sh --help` lists the options: the panel size, fit or stretch, single-touch or multitouch, the filter, and

@@ -99,7 +99,7 @@ There are two levels of testing here:
 ## Still to check on a Pi
 
 - 1024x600 HDMI with USB touch: EDID, `--display hdmi` and the touch axes.
-- The CPU cost of `area-sharp` at 60 fps on a Pi 4.
+- The presenter's CPU at 60 fps on a Pi 4 with the default bilinear filter (`area-sharp` is sharper, at about 4x the cost).
 - POWER OFF and EJECT with a real stick.
 - The crossfader sound in THRU and on curve 2, and the level meters next to rekordbox on the real audio path.
 - `install-rx3.sh` with the fork's `--fit` and `--filter` options.
