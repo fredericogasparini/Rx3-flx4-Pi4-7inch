@@ -77,9 +77,20 @@ after that. Unless a change says otherwise, it has been tested only in the PC em
   record. Each program sets the file up when the magic is wrong, so the start-up scripts only create an empty file.
 - `vsync_ok` is now cleared when DRM vblank is not available.
 
+## Upstream installer and docs
+
+- Brought in mikayla-fox's root files: `install-rx3.sh` (one-command install or update on a Pi 4 or 5),
+  `provision.sh` (optional Pi report and desktop-app cleanup) and `assets/RX3-Plymouth.png` (the boot image).
+  `install-rx3.sh` now points at `handoff/` and has `--fit` and `--filter`.
+- Brought in and updated her `INSTALL.md`, `KEYMAP.md`, `STATUS.md`, `ROADMAP.md` and `docs/PI4-INSTALL.md`. The
+  fork's controls are marked "(fork)" in the key map, and the status separates emulator tests from upstream's
+  hardware tests.
+- New screenshots from the emulator at 1024x600 in `docs/screenshots/`.
+
 ## Still to check on a Pi
 
 - The 1024x600 HDMI panel: EDID, `RX3_DISPLAY=hdmi` and the USB touch axes.
 - The CPU cost of `area-sharp` at 60 fps.
 - POWER OFF, and EJECT with a real stick (holding it, then removing it).
 - The new FLX4 combos and the VINYL / SLIP / Q buttons with the real firmware timing.
+- `install-rx3.sh` with `--fit fit --filter area-sharp`.

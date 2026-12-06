@@ -1,75 +1,119 @@
 # XDJ-RX3 firmware on a Raspberry Pi, with a DDJ-FLX4 and a touch screen
 
-This is a personal fork of [mikayla-fox/Rx3-flx4-Pi4-7inch](https://github.com/mikayla-fox/Rx3-flx4-Pi4-7inch).
-It runs the Pioneer XDJ-RX3 player application (firmware 1.19) on a Raspberry Pi, in an ARM32 chroot. A DDJ-FLX4
-works as the deck and mixer controls, and a touch screen shows the player's own picture.
+This is a personal fork of [mikayla-fox/Rx3-flx4-Pi4-7inch](https://github.com/mikayla-fox/Rx3-flx4-Pi4-7inch)
+(v1.4.0, 28 November 2026). It runs the Pioneer XDJ-RX3 player application (firmware 1.19) on a Raspberry Pi, in an
+ARM32 chroot. A DDJ-FLX4 works as the deck and mixer controls, and a touch screen shows the player's own picture.
 
 This fork adds:
 
 - support for a 1024x600 HDMI panel with a USB touch screen;
 - touch buttons drawn inside the picture and in a side column, after the ideas of
   [wilfredilagan/full-touch-ui-xdj-rx3](https://github.com/wilfredilagan/full-touch-ui-xdj-rx3);
-- more of the RX3's buttons reachable from the FLX4, using SHIFT combinations;
-- FLX4 lights that blink like they do in rekordbox;
+- more of the RX3's buttons reachable from the FLX4, using SHIFT combinations and the SMART buttons;
+- FLX4 lights and level meters that behave like they do in rekordbox;
 - a sharper scaling filter;
 - a way to run the whole thing on a PC, in a window, for development.
 
-**Status.** This is a personal build. It is not a release. Everything below has been tested in the PC emulator.
-The newer features have not been tested on a real Pi yet. See [docs/CHANGES.md](docs/CHANGES.md) for what changed
-and what still needs checking on the hardware.
+**Status.** This is a personal build. It is not a release. The fork's changes have been tested in the PC emulator
+with a real DDJ-FLX4, but not on a Pi yet. What mikayla-fox and mutlisensor verified on their Pis is listed in
+[STATUS.md](STATUS.md). [docs/CHANGES.md](docs/CHANGES.md) lists every change in this fork and what still needs
+checking on the hardware.
 
-**No Pioneer files are in this repository.** The installer downloads Pioneer's public 1.19 update. It checks the
-download's hash and takes the application files out of it on your machine. Nothing is ever written (flashed) to a
-Pioneer device.
+## Screenshots
 
-## Credits
+From the PC emulator, at 1024x600 with `RX3_FIT=fit` and `RX3_FILTER=area-sharp`.
 
-- [mutlisensor/Rx3-flx4](https://github.com/mutlisensor/Rx3-flx4): the original work. It got the RX3 player running
-  on a Pi and wrote the controller bridge.
-- [mikayla-fox/Rx3-flx4-Pi4-7inch](https://github.com/mikayla-fox/Rx3-flx4-Pi4-7inch): the base of this fork. It added
-  the Pi 4, the 7-inch DSI panel, the presenter, the touch bridge and the installer.
-- [wilfredilagan/full-touch-ui-xdj-rx3](https://github.com/wilfredilagan/full-touch-ui-xdj-rx3) (MIT): the design of
-  the touch buttons (side column, deck buttons, QUANTIZE).
-- `handoff/firmware_image.py` is MPL-2.0, as its header says. It comes from Tratosca's rx3-toolkit, which works on
-  Pioneer update images.
+### Deck screen
+
+![RX3 deck screen with both waveforms, the VINYL / SLIP / Q buttons in each deck's title bar, the COLOR FX box and the side column](docs/screenshots/deck.png)
+
+### SOURCE
+
+![RX3 SOURCE screen with the USB sticks, the EJECT button and the side column with SOURCE lit](docs/screenshots/source.png)
+
+### BROWSE
+
+![RX3 BROWSE screen listing tracks, with BROWSE lit in the side column](docs/screenshots/browse.png)
+
+### SEARCH
+
+![RX3 native SEARCH screen with the on-screen keyboard](docs/screenshots/search.png)
 
 ## Hardware
 
-- A Raspberry Pi 4 (a Pi 5 should also work) running Raspberry Pi OS 64-bit (Bookworm).
-- A screen. This fork is set up for a 1024x600 HDMI panel with USB touch. The 7-inch DSI panel from upstream still
-  works.
-- A Pioneer DDJ-FLX4. The DDJ-400, DDJ-GRV6 and DDJ-FLX6 have profiles too. Those profiles come from upstream and
-  were not tested here.
-- USB sticks prepared with rekordbox.
+- A Raspberry Pi 4 (or 5) running 64-bit Raspberry Pi OS or Debian 13 (trixie).
+- A screen. This fork is set up for a 1024x600 HDMI panel with USB touch. The original 7-inch DSI panel and Touch
+  Display 2 from upstream still work.
+- A Pioneer DDJ-FLX4 (see below for other controllers).
+- USB sticks prepared with rekordbox (classic `export.pdb`).
 
-## Install on the Pi
+### Included controller mappings
 
-All the steps run from `handoff/`, as your normal user. The scripts ask for `sudo` when they need it.
+| Controller | Mapping status |
+|---|---|
+| Pioneer DDJ-FLX4 | Tested on a Pi 4 by mikayla-fox. The fork's additions were tested in the PC emulator with a real FLX4. |
+| Pioneer DDJ-400 | Tested on a Pi 4 by mikayla-fox (USB ID `2b73:0026`). The fork's additions are untested on it. |
+| Pioneer DDJ-GRV6 | Experimental two-deck profile from upstream. Untested on GRV6 hardware. |
+| Pioneer DDJ-FLX6 | Experimental two-deck profile from upstream. Untested on FLX6 hardware. |
+
+The GRV6 and FLX6 trial profiles map play/cue, load, browsing, tempo, basic mixer controls, loop in/out/reloop and
+the Hot Cue, Beat Loop and Beat Jump pads. Jogs, LED feedback and decks 3/4 are outside the trial. Test one
+controller at a time and check the master and headphones at low volume first.
+
+## Install
+
+Run as your normal user, on the Pi. The installer installs the packages, downloads and unpacks the firmware from
+Pioneer's public downloads, builds the runtime and the host helpers, and enables RX3 at boot. It does not reboot by
+itself.
 
 ```bash
-./install.sh deps                # Debian packages
-python3 recover-firmware.py      # downloads Pioneer's 1.19 update and takes the player out of it
-python3 extract_cramfs.py        # unpacks the firmware's root filesystem
-./install.sh doctor              # checks everything, changes nothing
-./build-rootfs.sh                # builds the ARM32 chroot in ~/rx3-rootfs
-./install.sh                     # helper binaries, udev rules, the rx3 systemd unit
-sudo systemctl enable --now rx3
+git clone <this repository's URL> ~/rx3
+cd ~/rx3
+bash install-rx3.sh --fresh --display hdmi --fit fit --filter area-sharp
+sudo reboot
 ```
 
-Read [handoff/PI-SETUP-NOTES.md](handoff/PI-SETUP-NOTES.md) before you put this on a Pi. It explains the system
-changes these steps make: PipeWire is masked for the player's user, the Pi boots to the console instead of the
-desktop, and the CPU clock is limited while the player runs. `./install.sh desktop` gives the Pi back to its desktop. `./install.sh clean` removes the install.
+Those options are for a 1024x600 HDMI panel with USB touch. For the original 7-inch DSI panel, use
+`bash install-rx3.sh --fresh` alone.
+
+### Updating an existing installation
+
+Use a separate new checkout, so the old one stays available:
+
+```bash
+git clone <this repository's URL> ~/rx3-new
+cd ~/rx3-new
+cp ~/rx3/handoff/rx3.conf ~/rx3/handoff/rx3-display.conf handoff/ 2>/dev/null
+bash install-rx3.sh --update
+```
+
+Update mode keeps the existing runtime and firmware settings. It saves the old host binaries, shim, service and
+rule files to a printed `RX3-INSTALL-BACKUP-*` folder. Reboot when ready, and not during a DJ set.
+
+### Installer options
+
+| Option | What it does |
+|---|---|
+| `--display auto\|dsi\|hdmi` | Which display to draw on. `auto` prefers a DSI panel. |
+| `--framebuffer /dev/fbN` | A specific framebuffer. |
+| `--rotate auto\|0\|90\|180\|270` | Rotates the picture and the touch. |
+| `--touch auto\|mouse\|/dev/input/...` | The touch device, or `mouse` to prefer a USB mouse. |
+| `--fit fit\|stretch` | `fit` keeps the firmware's 16:10 shape. The spare width becomes the side column of buttons. **(fork)** |
+| `--filter bilinear\|area-sharp\|area\|nearest` | The presenter's scaling filter. **(fork)** |
+
+The choices are saved in `handoff/rx3-display.conf`. The installer also hides the firmware's rainbow splash and
+installs a headphones boot image for Raspberry Pi OS's Plymouth theme. The old files are kept in the backup folder.
+[docs/PI4-INSTALL.md](docs/PI4-INSTALL.md) has the board and display details, and [INSTALL.md](INSTALL.md) has the
+step-by-step manual install and troubleshooting.
+
+Read [handoff/PI-SETUP-NOTES.md](handoff/PI-SETUP-NOTES.md) before you put this on a Pi you also use for something
+else. The install masks PipeWire for the player's user, boots the Pi to the console instead of the desktop, and
+limits the CPU clock while the player runs. `handoff/install.sh desktop` gives the Pi back to its desktop.
 
 ## Configuration
 
 Settings go in `handoff/rx3.conf`, a shell file read by every script. The file is per machine, so it is not in git.
-For a 1024x600 HDMI panel with USB touch:
-
-```sh
-RX3_DISPLAY=hdmi
-RX3_FIT=fit
-RX3_FILTER=area-sharp
-```
+The installer's display options go in `handoff/rx3-display.conf`, which overrides `rx3.conf`.
 
 | Variable | Default | What it does |
 |---|---|---|
@@ -77,13 +121,13 @@ RX3_FILTER=area-sharp
 | `RX3_ROTATE` | `0`, or `90` on a portrait panel | Rotates the picture: 0, 90, 180 or 270. |
 | `RX3_FIT` | stretch | `fit` keeps the firmware's 16:10 shape. If 48 px or more of width are left over, they become the side column of buttons. |
 | `RX3_FILTER` | bilinear | The scaling filter: `area-sharp` (the sharpest), `area`, `nearest` (the cheapest) or bilinear. |
-| `RX3_FPS` | `60` | The presenter's frame rate. |
+| `RX3_FPS` | `60` | The presenter's frame rate when the display has no vertical-blank wait. |
 | `RX3_FW_FPS`, `RX3_FW_IDLE_FPS` | none, `20` | Frame-rate caps for the firmware's own drawing, while playing and while idle. |
 | `RX3_TOUCH_DEVICE` | `auto` | The touch input device. |
 | `RX3_TOUCH_SWAP_XY`, `RX3_TOUCH_INVERT_X`, `RX3_TOUCH_INVERT_Y` | off | Touch calibration (`1` turns one on). |
 | `RX3_CPU_MAX_MHZ` | `2000` | The CPU clock limit while the player runs. `0` leaves the clock alone. |
 | `RX3_QUANTIZE` | `on` | QUANTIZE on both decks at start: `on` or `off`. |
-| `RX3_AUTO_RESTART` | `1` | Restarts the player if it stops. |
+| `RX3_AUTO_RESTART` | `1` | Restarts the player if it stops or its audio stops. |
 | `RX3_CONTROLLER` | detected | Forces a controller profile: `flx4`, `ddj400`, `grv6` or `flx6`. |
 | `RX3_CUE_BLINK_MS`, `RX3_LOOP_ADJUST_BLINK_MS`, `RX3_SHARED_BLINK_MS` | `500`, `500`, `1000` | Blink periods of the FLX4 lights. |
 | `RX3_JOG_SCALE` | `1` | Jog sensitivity. |
@@ -92,29 +136,27 @@ RX3_FILTER=area-sharp
 
 ## Controls
 
-### DDJ-FLX4 additions
+[KEYMAP.md](KEYMAP.md) lists every control. In short, this fork adds:
 
 | On the FLX4 | On the RX3 |
 |---|---|
-| SHIFT + jog | SEARCH << / >> |
+| SHIFT + jog | SEARCH ◀◀ / ▶▶ |
 | SHIFT + CUE/LOOP CALL 1/2X | CUE/LOOP DELETE |
 | SHIFT + CUE/LOOP CALL 2X | CUE/LOOP MEMORY (stores the current CUE point) |
-| SMART CFX | turns the selected COLOR FX on or off (the LED shows its state) |
-| SHIFT + SMART CFX | selects the next COLOR FX: FILTER, SPACE, DUB, SWEEP, NOISE, CRUSH |
-| SMART FADER | CROSS FADER CURVE: switches between THRU (the default, light off) and a curve (light on) |
-| SHIFT + BEAT > | BEAT FX TAP |
-| SHIFT + BEAT < | BEAT FX AUTO |
+| SMART CFX | Turns the selected COLOR FX on or off (the light shows its state) |
+| SHIFT + SMART CFX | Selects the next COLOR FX: FILTER, SPACE, DUB, SWEEP, NOISE, CRUSH |
+| SMART FADER | CROSS FADER CURVE: THRU (the default, light off) ↔ curve 2 (light on) |
+| SHIFT + BEAT ▶ / ◀ | BEAT FX TAP / AUTO |
 
-### Touch screen
+On the touch screen: the side column (SOURCE, BROWSE, TAG LIST, PLAYLIST, SEARCH, MENU, SHORTCUT), VINYL / SLIP / Q in
+each deck's title bar, the selected COLOR FX in the deck boxes, EJECT USBn on SOURCE and POWER OFF on UTILITY.
 
-- **Side column** (when `RX3_FIT=fit` leaves spare width): SOURCE, BROWSE, TAG LIST, PLAYLIST, SEARCH, MENU (hold it
-  for UTILITY) and SHORTCUT. The button for the screen you are on is lit. If there is no spare width, the first five
-  buttons are drawn along the top of the picture instead.
-- **VINYL / SLIP / Q** at the right end of each deck's title bar. Each one lights from the firmware's own LED.
-- **COLOR FX** on the "Bars" row of the DECK 1 / DECK 2 boxes: shows the effect that is selected. It is blue while
-  the effect is on.
-- **EJECT USBn** on the SOURCE screen: hold it for 2 s.
-- **POWER OFF** on the UTILITY screen: hold it for 3 s.
+## Optional Pi cleanup
+
+On a Raspberry Pi OS Desktop installation dedicated to RX3, `./provision.sh --packages` previews the removal of
+unused desktop apps (browsers, LibreOffice, printing tools). `./provision.sh --apply-packages` removes them after
+APT's own confirmation. `./provision.sh` alone prints a read-only system report. See
+[INSTALL.md](INSTALL.md#optional-pi-provisioning).
 
 ## Running on a PC
 
@@ -130,13 +172,58 @@ sh pc/run.sh --size 1024x600 --fit --touch mt --filter area-sharp
 
 `sh pc/run.sh --help` lists the options: the panel size, fit or stretch, single-touch or multitouch, the filter, and
 which USB stick to use. The FLX4 works when it is plugged into the PC. `pc/test-layout.c` checks the touch layout
-maths.
+maths. `pc/flx4-meter-sweep.py` finds the CC values that light the FLX4's level meter LEDs.
+
+## Firmware is not included
+
+No Pioneer code, firmware image, decryption key or patched player binary is in this repository, and none should
+ever be committed to it. They are Pioneer/AlphaTheta property, and `.gitignore` blocks them.
+
+`handoff/recover-firmware.py` downloads them from the official sources and checks their hashes: the XDJ-RX3 v1.19
+update package, and Pioneer DJ's GPL source distribution, which is where the per-sector AES key comes from.
+`handoff/extract_cramfs.py` unpacks the result into `handoff/extracted/`, and `handoff/build-rootfs.sh` builds the
+chroot from it. Nothing is ever written (flashed) to a Pioneer device.
 
 ## Repository layout
 
 | Path | What is in it |
 |---|---|
-| `handoff/` | Everything that goes to the Pi: install and start-up scripts, `fb-present.c` (draws the firmware picture and the buttons on the panel), `touch-bridge.c` (turns touches into firmware touches and keys), `controller-bridge.py` (FLX4 MIDI to RX3 keys and lights), `control-shim.c` (runs inside the player and takes those keys), `pi-controls.h` (the layout shared by the presenter and the touch bridge). |
+| `install-rx3.sh` | The one-command installer for a Pi 4 or 5 (fresh install or update). |
+| `provision.sh` | Optional Pi report and desktop-app cleanup. |
+| `handoff/` | Everything that runs on the Pi: install and start-up scripts, `fb-present.c` (draws the firmware picture and the buttons on the panel), `touch-bridge.c` (turns touches into firmware touches and keys), `controller-bridge.py` (FLX4 MIDI to RX3 keys and lights), `control-shim.c` (runs inside the player and takes those keys), `pi-controls.h` (the layout shared by the presenter and the touch bridge). |
 | `handoff/PI-SETUP-NOTES.md` | Engineering notes: what was found about the firmware, and why the host is set up the way it is. |
 | `pc/` | The PC emulator (development only). |
-| `docs/` | The changelog of this fork, and a comparison image of the scaling filters. |
+| `docs/` | The fork's changelog, the Pi install notes, screenshots and a comparison image of the scaling filters. |
+| `assets/` | The boot image the installer sets up. |
+| `KEYMAP.md`, `INSTALL.md`, `STATUS.md`, `ROADMAP.md` | Controls, the manual install, what works, and what is planned. |
+
+## Upstream history
+
+mikayla-fox's releases, which this fork includes:
+
+- **v1.4.0**: XDJ-RX3 pad banks on both decks, with lights from the firmware. A mode button pressed again switches
+  to its alternate bank. Hold LOOP IN during playback for a four-beat loop.
+- **v1.3.3**: LCD BRIGHTNESS in the SHORTCUT menu sets the physical backlight.
+- **v1.3.2**: the presenter syncs to the display's vertical blank, for smoother waveforms.
+- **v1.3.1**: DDJ-400, DDJ-FLX4, DDJ-GRV6 and DDJ-FLX6 detection by USB and ALSA IDs, and the DDJ-400 reconnect fix.
+- **v1.3.0**: one installer for the Pi 4 and Pi 5, with DSI or HDMI selection; native four-beat loop on 4 BEAT/EXIT.
+
+Her [README](https://github.com/mikayla-fox/Rx3-flx4-Pi4-7inch#readme) has the full notes.
+
+## Credits
+
+- [mutlisensor/Rx3-flx4](https://github.com/mutlisensor/Rx3-flx4): the original work. It got the RX3 player running
+  on a Pi 5 and wrote the controller bridge.
+- [mikayla-fox/Rx3-flx4-Pi4-7inch](https://github.com/mikayla-fox/Rx3-flx4-Pi4-7inch): the base of this fork. It
+  added the Pi 4 and the 7-inch DSI panel, the presenter's display work, the touch UI, the pad banks, the shared
+  installer and the boot image.
+- [wilfredilagan/full-touch-ui-xdj-rx3](https://github.com/wilfredilagan/full-touch-ui-xdj-rx3) (MIT): the design of
+  the touch buttons (side column, VINYL / SLIP buttons, QUANTIZE).
+- The [Mixxx controller mapping contributors](https://github.com/mixxxdj/mixxx/tree/main/res/controllers): the
+  mapping and initialisation references used by the bridge.
+- [mortalinstrument/xdj-rx3-pi4](https://github.com/mortalinstrument/xdj-rx3-pi4): the GRV6 and FLX6 profile
+  behaviour and audio routing.
+- ghztomash's [StandaloneMixxx](https://github.com/ghztomash/StandaloneMixxx): the provisioning workflow
+  `provision.sh` builds on.
+- `handoff/firmware_image.py` is MPL-2.0, as its header says. It comes from Tratosca's rx3-toolkit, which works on
+  Pioneer update images.
