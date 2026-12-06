@@ -88,6 +88,7 @@ truncate -s 8196096 "$R/dev/fb0"
 # into this file of 0x01 bytes, and here it is a plain file kept between runs. A zero left on pin 126, the USB
 # over-current input, hangs start-up before any key or sound works.
 python3 -c "open('$R/dev/gpiodrv','wb').write(bytes([1])*4096)"
+rm -f "$R/tmp/rx3-bridge-state"   # the controller bridge's state is per player session (tmpfs on the Pi)
 # No sound card in the container: the shim sends master/cue to rx3out/rx3cue,
 # which on the PC are silent null PCMs (a failed open crashes the firmware).
 [ -f "$HERE/pcaudio.so" ] || "$HERE/arm-linux-gnueabi-gcc" -march=armv7-a -shared -fPIC -O2 -fno-builtin -nostdlib \

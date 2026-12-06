@@ -34,6 +34,29 @@ LEAVE_CUE_STANDBY = 0xFFFC   # control-shim.c: before a jog or loop move on a pa
 
 fifo = os.open(FIFO, os.O_RDWR | os.O_NONBLOCK)
 LOG = os.environ.get('RX3_BRIDGE_LOG')
+
+# ---- What the bridge chose, kept for its next start in the same player session ----
+# The bridge is restarted when the controller is unplugged and plugged back in, while the player keeps playing. Without
+# this it would start over: the crossfader back to THRU, both decks' pads back to HOT CUE, the colour and beat effects
+# back to the first. The file is in the chroot's /tmp, which mount-rx3.sh mounts afresh for each player start (pc/run.sh
+# removes it), so a new player still starts from the defaults.
+import json
+BRIDGE_STATE = ROOT + '/tmp/rx3-bridge-state'
+def state_load():
+    try:
+        with open(BRIDGE_STATE) as f: st = json.load(f)
+        st['pad_mode'] = {int(k): v for k, v in st['pad_mode'].items()}
+        st['rx3_mode'] = {int(k): v for k, v in st['rx3_mode'].items()}
+        return st
+    except (OSError, ValueError, KeyError, AttributeError): return None
+restored = state_load()
+def remember():
+    try: st = dict(pad_mode=pad_mode, rx3_mode=rx3_mode, cfx_index=cfx_index, beatfx_index=beatfx_index, xfader_on=xfader_on)
+    except NameError: return                # still starting up: nothing chosen yet
+    try:
+        with open(BRIDGE_STATE + '.new', 'w') as f: json.dump(st, f)
+        os.replace(BRIDGE_STATE + '.new', BRIDGE_STATE)
+    except OSError: pass
 def send(key, op, ch=0, value=0, analog=0.0, extra=0):
     if LOG: print('%s key=%04x op=%d ch=%d val=%d a=%.3f x=%d' % (time.strftime('%H:%M:%S'), key, op, ch, value, analog, extra), flush=True)
     try: os.write(fifo, struct.pack('<iiiifi', key, op, ch, value, analog, extra))
@@ -233,8 +256,8 @@ def note(status, n, vel):
             return
         # RX3 BEAT FX list (switch keys use operation 5 with the value): 0 DELAY 1 ECHO 2 PING PONG 3 SPIRAL 4 HELIX 5 REVERB
         # 6 FLANGER 7 PHASER 8 FILTER 9 TRANS 10 ROLL 11 SLIP ROLL 12 PITCH 13 VINYL BRAKE
-        if n == 0x63 and down: beatfx_index = (beatfx_index + 1) % 14; send(K['fxselect'], 5, 0, beatfx_index, float(beatfx_index)); return
-        if n == 0x64 and down: beatfx_index = (beatfx_index - 1) % 14; send(K['fxselect'], 5, 0, beatfx_index, float(beatfx_index)); return
+        if n == 0x63 and down: beatfx_index = (beatfx_index + 1) % 14; remember(); send(K['fxselect'], 5, 0, beatfx_index, float(beatfx_index)); return
+        if n == 0x64 and down: beatfx_index = (beatfx_index - 1) % 14; remember(); send(K['fxselect'], 5, 0, beatfx_index, float(beatfx_index)); return
         if n in (0x10, 0x11, 0x14) and down:   # CH SELECT slide -> RX3 values: 0 CH1, 1 CH2, 2 MIC, 3 CF.A, 4 CF.B, MASTER = FXCH_MASTER
             # On the DDJ-FLX4 the "1 & 2" position does not send a distinct note: it
             # fires both selector notes back-to-back -- (ch4, 0x10) then (ch5, 0x11).
@@ -257,7 +280,7 @@ def note(status, n, vel):
         global cfx_index
         if n == 0x63: press(K['mastercue'], 0, down); return                               # MASTER CUE
         if n == 0x00 and down: cfx_toggle(); return                                          # SMART CFX: effect on / off
-        if n == 0x08 and down: cfx_index = (cfx_index + 1) % len(CFX); unshifted(select_cfx); return  # SHIFT + SMART CFX: next effect
+        if n == 0x08 and down: cfx_index = (cfx_index + 1) % len(CFX); remember(); unshifted(select_cfx); return  # SHIFT + SMART CFX: next effect
         if n == 0x01 and down: xfader_set(not xfader_on); return                            # SMART FADER: crossfader THRU / curve
         m = MIXER_NOTES.get(n)
         if m:
@@ -364,8 +387,8 @@ PAD_MODES = [0x1B, 0x6D, 0x20, 0x22, 0x1E, 0x6B, 0x69, 0x6F]  # hot cue, beat lo
 # equivalent and their pads are ignored.
 PAD_LAYER = {0x1B: 0x00, 0x6D: 0x60, 0x20: 0x20}             # FLX4 pad note base for the modes the RX3 has
 RX3_PAD_MODE = {0x1B: ('hotcue', 14), 0x6D: ('autobeatloop', 15), 0x20: ('beatjump', 17)}   # RX3 key, firmware LED id
-pad_mode = {1: 0x1B, 2: 0x1B}
-rx3_mode = {1: 0x1B, 2: 0x1B}       # last RX3 mode we set; only used while the firmware LED table is unavailable
+pad_mode = restored['pad_mode'] if restored else {1: 0x1B, 2: 0x1B}
+rx3_mode = restored['rx3_mode'] if restored else {1: 0x1B, 2: 0x1B}       # last RX3 mode we set; only used while the firmware LED table is unavailable
 def gate_cue_mode(deck):
     return (
         pad_mode[deck] == 0x1B
@@ -413,7 +436,7 @@ def pad_bank_active(feedback, bank, deck):
 
 
 def select_pad_mode(deck, n):
-    pad_mode[deck] = n; show_pad_mode(deck)
+    pad_mode[deck] = n; show_pad_mode(deck); remember()
     for k in [k for k in led_sent if k[0] == 0x97 + 2 * (deck - 1)]: del led_sent[k]   # the new layer's pads: resend
     banks = PAD_BANKS.get(ctl_id, {})
     if n in banks:
@@ -440,7 +463,7 @@ def select_pad_mode(deck, n):
             if led_id != 14 or firmware_leds.rgb(14, deck) == (255, 255, 255): return
         elif not any(firmware_leds.lit(other, deck, steady=True) for other in ((14, 15, 16, 17) if ctl_id in PAD_BANKS else (14, 15, 17)) if other != led_id): return
     elif rx3_mode[deck] == n: return
-    rx3_mode[deck] = n
+    rx3_mode[deck] = n; remember()
     press(K[key], deck, True); press(K[key], deck, False)
 
 # ---- Button lights from the firmware (control-shim.c publishes its panel LED table to /tmp/rx3-leds) ----
@@ -561,9 +584,14 @@ def led_loop():
         time.sleep(0.1)
     if firmware_leds.data:
         print('controller-bridge: button lights follow the firmware (%s)' % firmware_leds.PATH, flush=True)
-        for d in (1, 2): select_pad_mode(d, 0x1B)
+        if not restored:
+            for d in (1, 2): select_pad_mode(d, 0x1B)
     else: print('controller-bridge: no firmware LED table (old player shim?): only the pad mode buttons are lit', flush=True)
-    xfader_set(False)                       # THRU, as the firmware starts; also after a bridge restart, so the light matches
+    if restored:                            # the controller came back mid-set: the firmware kept all of this
+        print('controller-bridge: carrying on from the last bridge (pads %s, %s, crossfader %s)' % (
+            ' / '.join('%02x' % pad_mode[d] for d in (1, 2)), CFX_NAMES[cfx_index], 'on' if xfader_on else 'THRU'), flush=True)
+    else:
+        xfader_set(False)                   # THRU, as the firmware starts, so the light matches
     while True:
         time.sleep(0.03)
         if not firmware_leds.read(): continue
@@ -618,11 +646,11 @@ def cfx_publish():
         with open(CFX_STATE + '.new', 'w') as f: f.write(st)
         os.replace(CFX_STATE + '.new', CFX_STATE); cfx_shown[0] = st
     except OSError: pass
-cfx_index = 0
+cfx_index = restored['cfx_index'] if restored else 0
 def select_cfx():
     for ch in (1, 2):                       # effect type is per mixer channel; the key must carry the channel
         press(CFX[cfx_index], ch, True); time.sleep(0.05); press(CFX[cfx_index], ch, False)
-threading.Timer(2.0, select_cfx).start()
+if not restored: threading.Timer(2.0, select_cfx).start()   # a restarted bridge leaves the effect as it is
 # The firmware's own CFX button lights (ids 41 Filter, 42 Sweep, 43 Dub Echo, 44 Noise, 45 Crush, 46 Space): 1 for the
 # effects that can be picked, 2 (blinking) for the one that is on. None blinking = colour FX off.
 def cfx_active():
@@ -636,17 +664,17 @@ def cfx_active():
 # and assign CH1 to A and CH2 to B. The crossfader starts on THRU; SMART FADER switches between THRU and
 # RX3_XFADER_CURVE (default 2), and its light is on while the crossfader works.
 XFADER_CURVE = int(os.environ.get('RX3_XFADER_CURVE', '2'))
-xfader_on = False
+xfader_on = restored['xfader_on'] if restored else False
 def xfader_set(on):
     global xfader_on
-    xfader_on = on; value = XFADER_CURVE if on else 0
+    xfader_on = on; value = XFADER_CURVE if on else 0; remember()
     send(K['xfcurve'], 5, 0, value, float(value))
     print('controller-bridge: crossfader %s' % ('curve %d' % value if on else 'THRU'), flush=True)
 def cfx_toggle():
     # The active effect's key again switches it off; the chosen one's key switches it back on. Only the bridge picks
     # the effect, so cfx_index is the one on.
     select_cfx()
-beatfx_index = 0
+beatfx_index = restored['beatfx_index'] if restored else 0
 FXCH_MASTER = int(os.environ.get('RX3_FXCH_MASTER', '5'))
 FXCH_BOTH   = int(os.environ.get('RX3_FXCH_BOTH', str(FXCH_MASTER)))
 fx_sel_last = {}

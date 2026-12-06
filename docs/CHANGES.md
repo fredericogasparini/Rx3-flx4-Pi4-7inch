@@ -55,6 +55,10 @@ after that. Unless a change says otherwise, it has been tested only in the PC em
 - SMART FADER is the RX3's CROSS FADER CURVE switch. The crossfader starts on THRU (off) with the light off, as the
   RX3 does; SMART FADER switches it to curve 2 (`RX3_XFADER_CURVE`) and back. The player shim no longer forces the
   crossfader to A/B at start.
+- Unplugging the FLX4 and plugging it back in mid-set keeps what the bridge had chosen: the crossfader curve, each
+  deck's pad mode, the COLOR FX and the BEAT FX. The bridge keeps them in the chroot's `/tmp/rx3-bridge-state`,
+  which lives as long as the player. Before, the restarted bridge set the crossfader to THRU, the pads to HOT CUE
+  and pressed FILTER again, which switched an active effect off. A new player still starts from the defaults.
 - The channel level meters read like rekordbox's. The bridge holds the peak, because the firmware clears its level each
   time its own meter reads it. Each of the FLX4's 5 LEDs also gets its own dB threshold (-18, -9, 0, +6, +10), set
   from the CC values that light them. Before, a loud track at trim centre lit only 3 LEDs, and all 5 only at full

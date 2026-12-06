@@ -121,6 +121,14 @@ Measured with `vcgencmd pmic_read_adc` (VDD_CORE current x volt, 15 s averages),
 - Results at 2.0 GHz: deck screen empty gui 12.5 % core 1.31 W; library 23.5 %; deck loaded paused 23.5 %;
   playing 71 % 2.06 W; library while playing 44.5 % 1.88 W. RX3_FW_FPS=30 playing: gui 36 %, 1.61 W; 40: 49.5 %.
 
+## Controller replug keeps the bridge's choices (2026-12-06)
+
+- controller-hotplug.sh restarts only controller-bridge.py when the same controller returns. The bridge's own
+  choices (pad_mode/rx3_mode, cfx_index, beatfx_index, xfader_on) go to $RX3_ROOT/tmp/rx3-bridge-state (JSON) on
+  every change; a bridge that finds it skips the start-up THRU, the HOT CUE selection and the FILTER press, and
+  relights from it. $RX3_ROOT/tmp is a tmpfs mounted per player start (mount-rx3.sh), so a new player starts clean;
+  pc/run.sh removes the file instead.
+
 ## Firmware depth 16 bpp (2026-12-06)
 
 - Stock rbp asks DirectFB for DSPF_RGB16 (DS_HW_Core_Layer_Create, movw/movt r3 at VA 0x1a3ab8 / 0x1a3ac0:
