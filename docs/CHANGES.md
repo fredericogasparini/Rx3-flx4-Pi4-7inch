@@ -40,6 +40,11 @@ after that. Unless a change says otherwise, it has been tested only in the PC em
 
 ## DDJ-FLX4
 
+- Jog dead zone: lifting or shaking the FLX4 rocked the platters, which sent single -1 / +1 ticks in turn and nudged
+  the decks. An untouched jog (side, or top not touched) now starts a rotation only once its ticks add up to
+  `RX3_JOG_DEADZONE` (default 5 of 720 per turn) in one direction, with no gap over 0.2 s; then they go out at once,
+  and every tick after that until the wheel rests. Scratching is not affected. `RX3_JOG_SCALE` and the new setting
+  are now passed to the bridge on the Pi (`bridge-start.sh`; `RX3_JOG_SCALE` was documented but never reached it).
 - The lights follow rekordbox:
   - In a playing loop, LOOP IN and LOOP OUT blink together every 1 s, in step on both decks and with PLAY, SYNC and
     RELOOP.

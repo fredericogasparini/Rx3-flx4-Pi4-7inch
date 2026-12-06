@@ -137,6 +137,7 @@ The installer's display options go in `handoff/rx3-display.conf`, which override
 | `RX3_CONTROLLER` | detected | Forces a controller profile: `flx4`, `ddj400`, `grv6` or `flx6`. |
 | `RX3_CUE_BLINK_MS`, `RX3_LOOP_ADJUST_BLINK_MS`, `RX3_SHARED_BLINK_MS` | `500`, `500`, `1000` | Blink periods of the FLX4 lights. |
 | `RX3_JOG_SCALE` | `1` | Jog sensitivity. |
+| `RX3_JOG_DEADZONE` | `5` | Ticks (720 per turn) an untouched jog must turn in one direction before the deck moves, so lifting or shaking the controller does not nudge it. `0` = off. |
 | `RX3_METER_FALL_DB_S` | `30` | How fast the FLX4 level meters fall after a peak, in dB per second. |
 | `RX3_XFADER_CURVE` | `2` | The CROSS FADER CURVE switch position that SMART FADER selects: 1, 2 or 3. |
 

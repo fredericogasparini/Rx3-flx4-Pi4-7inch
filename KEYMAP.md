@@ -10,7 +10,7 @@ the fork's additions were only tried on the FLX4.
 |---|---|---|
 | PLAY/PAUSE | Play / pause | SLIP |
 | CUE | Cue (RX3 cue behaviour: set, preview, return) | — *(not mapped: jump to start)* |
-| Jog wheel | Top: touch-sensitive, scratches/holds like the RX3 jog in VINYL mode; side: pitch bend | **SEARCH ◀◀ / ▶▶**, held while the wheel turns **(fork)** |
+| Jog wheel | Top: touch-sensitive, scratches/holds like the RX3 jog in VINYL mode; side: pitch bend. An untouched wheel has a small dead zone (5 ticks, `RX3_JOG_DEADZONE`), so lifting or shaking the controller does not nudge the decks **(fork)** | **SEARCH ◀◀ / ▶▶**, held while the wheel turns **(fork)** |
 | TEMPO slider | Tempo, in whole BPM: 124.0, 125.0, 126.0... (centre: the whole BPM nearest the track's own) **(fork)** | — |
 | BEAT SYNC | Sync on/off | Cycle this deck's tempo range (±6% → ±10% → ±16% → WIDE) |
 | BEAT SYNC, long press | Make this deck the tempo MASTER | — |

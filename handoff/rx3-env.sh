@@ -109,9 +109,13 @@ RX3_AUTO_RESTART="${RX3_AUTO_RESTART:-1}"
 # Every MIDI message and key in rx3-controller.log (1), for debugging a mapping; 0 logs only events (start-up,
 # reconnects, mode changes, errors). A busy set logs tens of MB with 1.
 RX3_BRIDGE_LOG="${RX3_BRIDGE_LOG:-0}"
+# Jog sensitivity (controller-bridge.py), and the dead zone of an untouched jog in ticks (720 per turn): lifting or
+# shaking the controller rocks the platters, and a rotation only counts once it reaches this many ticks. 0 = off.
+RX3_JOG_SCALE="${RX3_JOG_SCALE:-1}"
+RX3_JOG_DEADZONE="${RX3_JOG_DEADZONE:-5}"
 # rx3-player.log stops growing at this size (MB) until the next start; the player keeps running. 0: no limit.
 RX3_LOG_MAX_MB="${RX3_LOG_MAX_MB:-20}"
-export RX3_FB RX3_ROTATE RX3_FIT RX3_TOUCH_SWAP_XY RX3_TOUCH_INVERT_X RX3_TOUCH_INVERT_Y RX3_FPS RX3_FILTER RX3_FW_IDLE_FPS RX3_FW_FPS RX3_CPU_MAX_MHZ RX3_QUANTIZE RX3_AUTO_RESTART RX3_FW_BPP RX3_SEARCH_LATIN RX3_TEMPO_WHOLE_BPM RX3_BRIDGE_LOG RX3_LOG_MAX_MB
+export RX3_FB RX3_ROTATE RX3_FIT RX3_TOUCH_SWAP_XY RX3_TOUCH_INVERT_X RX3_TOUCH_INVERT_Y RX3_FPS RX3_FILTER RX3_FW_IDLE_FPS RX3_FW_FPS RX3_CPU_MAX_MHZ RX3_QUANTIZE RX3_AUTO_RESTART RX3_FW_BPP RX3_SEARCH_LATIN RX3_TEMPO_WHOLE_BPM RX3_BRIDGE_LOG RX3_JOG_SCALE RX3_JOG_DEADZONE RX3_LOG_MAX_MB
 
 # A clone made with sudo leaves this directory owned by root, which would put the chroot somewhere
 # like /root/rx3-rootfs. Judge that by the account's home directory rather than by uid, because the

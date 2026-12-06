@@ -147,6 +147,15 @@ def jog_watchdog():
             if search_dir[d] and now - search_last[d] > SEARCH_IDLE: search_set(d, 0)
 threading.Thread(target=jog_watchdog, daemon=True).start()
 jog_scale = float(os.environ.get('RX3_JOG_SCALE', '1'))
+# Dead zone for a jog that nobody is touching (the side ring, or the top while not touched): lifting or shaking the
+# controller rocks the platters, which send single ticks of -1 / +1 in turn (seen in the log as b0/b1 21 3f / 41)
+# and moved the decks. A rotation only starts once the ticks add up to RX3_JOG_DEADZONE in one direction, with no gap
+# over JOG_DEADZONE_GAP s between them; then they are sent all at once, and every tick after that until the wheel
+# rests. A hand turning the wheel gets there within a few degrees (720 ticks per turn). Touched (scratch) ticks pass
+# at once. 0 turns it off.
+JOG_DEADZONE = max(0, int(os.environ.get('RX3_JOG_DEADZONE', '5')))
+JOG_DEADZONE_GAP = 0.2
+jog_held = {1: 0, 2: 0}; jog_held_t = {1: 0.0, 2: 0.0}
 
 # Track the FLX4 physical LOOP IN button state.
 physical_loop_in = {1: False, 2: False}
@@ -333,6 +342,12 @@ def cc(status, c, v):
         if c in SEARCH_JOG_CC: search_tick(deck, v - 64); return
         if c in JOG_CC:
             delta = v - 64                  # the controller sends 64 +/- ticks
+            if JOG_DEADZONE and JOG_CC[c] == 'bend' and not jog_active[deck]:
+                now = time.time()
+                if now - jog_held_t[deck] > JOG_DEADZONE_GAP: jog_held[deck] = 0
+                jog_held[deck] += delta; jog_held_t[deck] = now
+                if abs(jog_held[deck]) < JOG_DEADZONE: return
+                delta = jog_held[deck]; jog_held[deck] = 0
             jog_pos[deck] = (jog_pos[deck] + round(delta * JOG_PULSES_PER_TICK * jog_scale)) & 0xFFFF
             if ctl_id == 'flx4' and not jog_active[deck]:
                 send(LEAVE_CUE_STANDBY, 0, deck)

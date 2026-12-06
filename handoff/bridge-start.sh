@@ -7,4 +7,4 @@ systemctl is-active -q rx3-bridge.service && exit 0
 systemctl reset-failed rx3-bridge.service 2>/dev/null
 exec systemd-run --quiet --unit=rx3-bridge --collect -p User="$RX3_USER" -p WorkingDirectory="$RX3_HOME" \
   -p StandardOutput=append:"$RX3_LOGDIR/rx3-controller.log" -p StandardError=append:"$RX3_LOGDIR/rx3-controller.log" \
-  -E RX3_BRIDGE_LOG="$RX3_BRIDGE_LOG" -E RX3_ROOT="$RX3_ROOT" /usr/bin/python3 "$RX3_HOME/controller-bridge.py"
+  -E RX3_BRIDGE_LOG="$RX3_BRIDGE_LOG" -E RX3_JOG_SCALE="$RX3_JOG_SCALE" -E RX3_JOG_DEADZONE="$RX3_JOG_DEADZONE" -E RX3_ROOT="$RX3_ROOT" /usr/bin/python3 "$RX3_HOME/controller-bridge.py"

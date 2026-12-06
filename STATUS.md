@@ -36,6 +36,7 @@ There are two levels of testing here:
 - QUANTIZE on at start on both decks.
 - SEARCH ignores accents (NINO finds NIÑO).
 - Labels in Liberation Sans, sized like the firmware's own.
+- Jog dead zone: lifting or shaking the FLX4 no longer nudges the decks; scratch and pitch bend still respond.
 - The TEMPO fader moves in whole BPM.
 - The status badge in the side column (shown with `RX3_STATUS_TEST`; the real temperature, throttling and
   under-voltage readings need a Pi).
