@@ -127,6 +127,7 @@ The installer's display options go in `handoff/rx3-display.conf`, which override
 | `RX3_TOUCH_DEVICE` | `auto` | The touch input device. |
 | `RX3_TOUCH_SWAP_XY`, `RX3_TOUCH_INVERT_X`, `RX3_TOUCH_INVERT_Y` | off | Touch calibration (`1` turns one on). |
 | `RX3_CPU_MAX_MHZ` | `2000` | The CPU clock limit while the player runs. `0` leaves the clock alone. |
+| `RX3_SEARCH_LATIN` | `1` | SEARCH ignores accents: NINO finds NIÑO. `0` keeps the firmware's own search. |
 | `RX3_QUANTIZE` | `on` | QUANTIZE on both decks at start: `on` or `off`. |
 | `RX3_AUTO_RESTART` | `1` | Restarts the player if it stops or its audio stops. |
 | `RX3_CONTROLLER` | detected | Forces a controller profile: `flx4`, `ddj400`, `grv6` or `flx6`. |

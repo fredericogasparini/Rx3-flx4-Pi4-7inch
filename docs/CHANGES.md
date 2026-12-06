@@ -116,6 +116,16 @@ after that. Unless a change says otherwise, it has been tested only in the PC em
   vectorises, instead of a per-pixel call: about 18x faster on the PC, the same output. Rotations 90/180/270 are
   unchanged.
 
+## Search without accents (after Tratosca/rx3-toolkit)
+
+- SEARCH ignores accents: typing NINO finds NIÑO, CAFE finds Café, ACAO finds Ação. The firmware compares the
+  query and each title through `shape()` (0x1644fc), which only upper-cases a-z. At start-up the control shim
+  replaces it with a version that also folds the Latin-1 letters (U+00C0..U+00FF) and Ÿ to plain capitals, one for
+  one. The idea and the hook point come from the search-latin module of
+  [Tratosca/rx3-toolkit](https://github.com/Tratosca/rx3-toolkit) (MPL-2.0); the code here is our own.
+- It is installed only when the function's first two instructions are the v1.19 ones. `RX3_SEARCH_LATIN=0` turns it
+  off. Checked under qemu-arm against the original for every UTF-16 unit, and in the emulator with a real library.
+
 ## Still to check on a Pi
 
 - The 1024x600 HDMI panel: EDID, `RX3_DISPLAY=hdmi` and the USB touch axes.

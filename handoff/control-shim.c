@@ -202,7 +202,38 @@ static void *control_thread(void *unused){
  }
  return 0;
 }
+/* ---- Search without accents (the idea and the hook point are Tratosca/rx3-toolkit's search-latin module) ----
+   The firmware's SEARCH compares the query with each title after passing both through shape(dst, src, n) at
+   0x1644fc (callers IsMatchSearchTarget and IsMatchSearchTargetNarrowDown): it copies at most n UTF-16 units up to a
+   NUL, turns a-z into A-Z and returns how many it copied. Only ASCII, so "é" never matches "E", and the on-screen
+   keyboard has no accents: a title with one could only be found by the letters around it. shape_folded() does the
+   same and also folds the Latin-1 letters (U+00C0..U+00FF) and Ÿ to their plain capital, one unit for one, so
+   typing NINO finds NIÑO and CAFE finds Café. Installed at start-up as a jump at the function's entry, only when
+   its first two instructions are the expected ones. RX3_SEARCH_LATIN=0 leaves the firmware's own. */
+static const char latin1_fold[65]=          /* U+00C0..U+00FF; '.' = leave as it is (the multiply and divide signs) */
+ "AAAAAAACEEEEIIIIDNOOOOO.OUUUUYTS"
+ "AAAAAAACEEEEIIIIDNOOOOO.OUUUUYTY";
+static int shape_folded(uint16_t *dst,const uint16_t *src,unsigned n){
+ if(!dst||!src)return 0;
+ unsigned i;for(i=0;i<n;i++){unsigned c=src[i];if(!c)break;
+  if(c>='a'&&c<='z')c-=32;else if(c>=0xc0&&c<=0xff&&latin1_fold[c-0xc0]!='.')c=(unsigned char)latin1_fold[c-0xc0];else if(c==0x178)c='Y';
+  dst[i]=(uint16_t)c;}
+ return (int)i;}
+extern int mprotect(void*,unsigned long,int);
+static void install_search_fold(void){
+ const char *e=getenv("RX3_SEARCH_LATIN");if(e&&*e=='0')return;
+ volatile unsigned *f=(volatile unsigned*)0x1644fc;
+ if(f[0]!=0xe24dd018u||f[1]!=0xe58d000cu){const char m[]="RX3 search: shape() is not the expected v1.19 code; accents stay as they are\n";write(2,m,sizeof(m)-1);return;}
+ void *page=(void*)0x164000;
+ if(mprotect(page,0x1000,7)){const char m[]="RX3 search: cannot write the player's code; accents stay as they are\n";write(2,m,sizeof(m)-1);return;}
+ f[1]=(unsigned)(uintptr_t)shape_folded;f[0]=0xe51ff004u;   /* ldr pc, [pc, #-4]: jump to the address that follows */
+ mprotect(page,0x1000,5);
+ register long r0 asm("r0")=0x1644fc;register long r1 asm("r1")=0x164504;register long r2 asm("r2")=0;register long r7 asm("r7")=0xf0002;
+ asm volatile("svc 0":"+r"(r0):"r"(r1),"r"(r2),"r"(r7):"memory");   /* cacheflush */
+ const char m[]="RX3 search: accents are ignored (NINO finds NIÑO)\n";write(2,m,sizeof(m)-1);
+}
 __attribute__((constructor))static void start_control(void){
  if(!program_invocation_short_name||strcmp(program_invocation_short_name,"rbp-pi"))return;
+ install_search_fold();
  unsigned long thread;pthread_create(&thread,0,control_thread,0);
 }

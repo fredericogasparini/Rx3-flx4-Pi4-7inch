@@ -87,7 +87,7 @@ chown $U:$U $R/dev/rx3-ui-state
 ulimit -r 99; ulimit -l unlimited; ulimit -c 0
 cd $RX3_USERHOME
 nohup chroot --userspec=$RX3_UID:$RX3_GID --groups=$RX3_GROUPS $R /bin/busybox sh -c \
-  "cd /root/pdj && exec env LD_PRELOAD=/lib/fbshim.so RX3_FW_IDLE_FPS=$RX3_FW_IDLE_FPS RX3_FW_FPS=$RX3_FW_FPS RX3_QUANTIZE=$RX3_QUANTIZE /root/pdj/rbp-pi -a" > $LOG 2>&1 < /dev/null &
+  "cd /root/pdj && exec env LD_PRELOAD=/lib/fbshim.so RX3_FW_IDLE_FPS=$RX3_FW_IDLE_FPS RX3_FW_FPS=$RX3_FW_FPS RX3_QUANTIZE=$RX3_QUANTIZE RX3_SEARCH_LATIN=$RX3_SEARCH_LATIN /root/pdj/rbp-pi -a" > $LOG 2>&1 < /dev/null &
 echo "player started (pid $!)"
 
 # --- host-side helpers: controller MIDI bridge, display presenter, touch bridge ------------------

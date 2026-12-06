@@ -33,6 +33,7 @@ There are two levels of testing here:
 - Lights with rekordbox's timing (loops, loop adjust, paused CUE).
 - Level meters: hold the peak and light like rekordbox (compared side by side with the same track).
 - QUANTIZE on at start on both decks.
+- SEARCH ignores accents (NINO finds NIÑO).
 - Unplugging and replugging the FLX4 keeps the crossfader curve, the pad modes and the chosen effects (several
   replugs in a row).
 

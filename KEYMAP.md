@@ -100,6 +100,8 @@ The FLX4's lights follow the firmware's own LEDs, with the timing rekordbox uses
   deck, lit from the firmware's own LEDs.
 - **COLOR FX** **(fork)** on the "Bars" row of the DECK 1 / DECK 2 boxes: the selected effect, blue while it is on.
 - **EJECT USBn** **(fork)** on the SOURCE screen (hold 2 s) and **POWER OFF** on the UTILITY screen (hold 3 s).
+- **SEARCH without accents** **(fork)**: the firmware's keyboard has no accented letters, so the search ignores
+  them: NINO finds NIÑO (`RX3_SEARCH_LATIN=0` turns this off).
 - **USB mouse** (when no touch panel): left = touch, wheel = browse, right = BACK, middle = ENTER.
 
 ## USB keyboard

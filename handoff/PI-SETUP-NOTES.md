@@ -121,6 +121,15 @@ Measured with `vcgencmd pmic_read_adc` (VDD_CORE current x volt, 15 s averages),
 - Results at 2.0 GHz: deck screen empty gui 12.5 % core 1.31 W; library 23.5 %; deck loaded paused 23.5 %;
   playing 71 % 2.06 W; library while playing 44.5 % 1.88 W. RX3_FW_FPS=30 playing: gui 36 %, 1.61 W; 40: 49.5 %.
 
+## Search without accents (2026-12-06)
+
+- shape(dst, src, n) at 0x1644fc (local symbol; callers IsMatchSearchTarget 0x164230 and
+  IsMatchSearchTargetNarrowDown 0x164018) copies up to n UTF-16 units until a NUL, a-z -> A-Z, returns the count.
+- control-shim.c's constructor checks the first two words (0xe24dd018, 0xe58d000c), makes the page writable, writes
+  "ldr pc, [pc, #-4]" + the address of shape_folded() over them, restores R-X and flushes the cache (ARM cacheflush,
+  0xf0002). shape_folded() is the same loop plus a Latin-1 fold table. Hook point from Tratosca/rx3-toolkit's
+  search-latin module.
+
 ## Controller replug keeps the bridge's choices (2026-12-06)
 
 - controller-hotplug.sh restarts only controller-bridge.py when the same controller returns. The bridge's own
