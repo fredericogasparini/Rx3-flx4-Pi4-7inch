@@ -11,7 +11,7 @@ the fork's additions were only tried on the FLX4.
 | PLAY/PAUSE | Play / pause | SLIP |
 | CUE | Cue (RX3 cue behaviour: set, preview, return) | — *(not mapped: jump to start)* |
 | Jog wheel | Top: touch-sensitive, scratches/holds like the RX3 jog in VINYL mode; side: pitch bend | **SEARCH ◀◀ / ▶▶**, held while the wheel turns **(fork)** |
-| TEMPO slider | Tempo (signed: centre = 0 %) | — |
+| TEMPO slider | Tempo, in whole BPM: 124.0, 125.0, 126.0... (centre: the whole BPM nearest the track's own) **(fork)** | — |
 | BEAT SYNC | Sync on/off | Cycle this deck's tempo range (±6% → ±10% → ±16% → WIDE) |
 | BEAT SYNC, long press | Make this deck the tempo MASTER | — |
 | LOOP IN (FLX4) / IN/4BEAT (DDJ-400) | Tap to set the loop-in point or hold during playback to create a four-beat loop. During a loop: loop-in adjust (turn the jog, press again to finish) | Same |
@@ -102,6 +102,10 @@ The FLX4's lights follow the firmware's own LEDs, with the timing rekordbox uses
 - **EJECT USBn** **(fork)** on the SOURCE screen (hold 2 s) and **POWER OFF** on the UTILITY screen (hold 3 s).
 - **SEARCH without accents** **(fork)**: the firmware's keyboard has no accented letters, so the search ignores
   them: NINO finds NIÑO (`RX3_SEARCH_LATIN=0` turns this off).
+- **Tempo in whole BPM** **(fork)**: the TEMPO fader steps 124.0, 125.0, 126.0... within the deck's range, instead of
+  the firmware's 0.02–0.05 % steps. In WIDE (0.5 % steps) it lands on the nearest step, so 125.3 can show. A track
+  without a beat grid keeps the fine steps, and a track loaded with the fader off centre keeps the fader's
+  percentage until the fader moves. `RX3_TEMPO_WHOLE_BPM=0` turns this off.
 - **USB mouse** (when no touch panel): left = touch, wheel = browse, right = BACK, middle = ENTER.
 
 ## USB keyboard

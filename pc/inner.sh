@@ -72,7 +72,7 @@ mtab
 
 echo "pc: starting rbp-pi under qemu-arm"
 chroot --userspec="$U:$U" "$R" /bin/busybox sh -c \
-    "cd /root/pdj && exec env LD_PRELOAD=/lib/fbshim.so:/tmp/pcaudio.so RX3_FW_IDLE_FPS=${RX3_FW_IDLE_FPS:-10} RX3_QUANTIZE=${RX3_QUANTIZE:-on} RX3_SEARCH_LATIN=${RX3_SEARCH_LATIN:-1} /root/pdj/rbp-pi -a" \
+    "cd /root/pdj && exec env LD_PRELOAD=/lib/fbshim.so:/tmp/pcaudio.so RX3_FW_IDLE_FPS=${RX3_FW_IDLE_FPS:-10} RX3_QUANTIZE=${RX3_QUANTIZE:-on} RX3_SEARCH_LATIN=${RX3_SEARCH_LATIN:-1} RX3_TEMPO_WHOLE_BPM=${RX3_TEMPO_WHOLE_BPM:-1} /root/pdj/rbp-pi -a" \
     >"$LOG" 2>&1 </dev/null &
 RBP=$!
 

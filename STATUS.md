@@ -34,6 +34,7 @@ There are two levels of testing here:
 - Level meters: hold the peak and light like rekordbox (compared side by side with the same track).
 - QUANTIZE on at start on both decks.
 - SEARCH ignores accents (NINO finds NIÑO).
+- The TEMPO fader moves in whole BPM.
 - Unplugging and replugging the FLX4 keeps the crossfader curve, the pad modes and the chosen effects (several
   replugs in a row).
 
@@ -99,6 +100,7 @@ There are two levels of testing here:
 - The level meters use the fork's peak hold and LED thresholds.
 - The firmware draws at 16 bpp, its stock depth (upstream: 32). `RX3_FW_BPP=32` restores it.
 - Static screens redraw at 10 fps (`RX3_FW_IDLE_FPS`; upstream: 20).
+- The TEMPO fader moves in whole BPM (`RX3_TEMPO_WHOLE_BPM=0`: the firmware's fine steps, as upstream).
 
 ## Still to check on a Pi
 

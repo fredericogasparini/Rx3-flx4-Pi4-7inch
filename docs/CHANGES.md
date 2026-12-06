@@ -137,6 +137,17 @@ after that. Unless a change says otherwise, it has been tested only in the PC em
   returns to the firmware's own rate, so playback is unaffected. A small change on a static screen, such as a
   blinking light, now waits up to 100 ms instead of 50.
 
+## Tempo fader in whole BPM
+
+- The TEMPO fader steps through whole BPM (124.0, 125.0, 126.0...) instead of the firmware's 0.02 % (±6 %) or
+  0.05 % (±10/16 %) steps. The centre gives the whole BPM nearest the track's own. In WIDE the firmware's step is
+  0.5 %, so the fader lands on the step nearest each whole BPM.
+- A runtime hook in `control-shim.c` on `DjEngineIF::setTempoSlider`. It reads the track's BPM and the deck's range
+  and moves the fader position to the firmware step nearest the whole BPM. The rounding was checked over every
+  14-bit fader position, all four ranges and several BPMs, with an ARM harness under qemu.
+- A track without a beat grid keeps the fine steps. A track loaded with the fader off centre keeps the fader's
+  percentage until the fader moves. `RX3_TEMPO_WHOLE_BPM=0` turns it off.
+
 ## Guide for contributors and agents
 
 - `AGENTS.md` (read by Claude Code through `CLAUDE.md`): the rules (no Pioneer material in git, never flash), the

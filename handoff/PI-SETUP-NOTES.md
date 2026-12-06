@@ -130,6 +130,19 @@ Measured with `vcgencmd pmic_read_adc` (VDD_CORE current x volt, 15 s averages),
   0xf0002). shape_folded() is the same loop plus a Latin-1 fold table. Hook point from Tratosca/rx3-toolkit's
   search-latin module.
 
+## Tempo fader in whole BPM (2026-12-06)
+
+- DjEngineIF::setTempoSlider(ch, float s) at 0x45e6c has one caller, PlayerInnards::onKey_TempoSlider (key 0x4109,
+  op 5). It ends in PlayEngine::setTempoSlider (0x5dd70) on the engine whose pointer is at 0x011497d0.
+- Tempo::setSliderPosition (0x79ec0): tempo x100 = trunc((float)(s * A) * C * 100) * B, from Tempo::STEP_TBL_
+  (0x41c8b0, 16-byte entries {int A, int B, double C}) indexed by Tempo+8 (range; raised to Tempo+40 when Tempo+36 is
+  set and Tempo+37 is not): {6,2,.5} {10,5,.2} {16,5,.2} {100,50,.02}. |s| > 1 is rejected.
+- The screen shows the BPM as (x100 + 5) / 10. DjEngineIF::getPlayerBpm(ch, flag) at 0x4aca0 returns BPM x 100, or -1
+  without a beat grid (PlayerInnards::getStat calls it with both flags): false = the track's BPM, true = the playing
+  one (checked in the emulator: 127.00 and 123.01 / 124.00 / 124.99...). UiHid_GetOriginalBpmx100 (0x125734) returns
+  0 here: it belongs to the PC/HID control mode. Player = PlayEngine+12 vector[ch], Tempo = Player+0xe94.
+- control-shim.c checks the first two words (0xe92d41f0, 0xe1a05001) and jumps to set_tempo_whole().
+
 ## Controller replug keeps the bridge's choices (2026-12-06)
 
 - controller-hotplug.sh restarts only controller-bridge.py when the same controller returns. The bridge's own

@@ -238,8 +238,59 @@ static void install_search_fold(void){
  asm volatile("svc 0":"+r"(r0):"r"(r1),"r"(r2),"r"(r7):"memory");   /* cacheflush */
  const char m[]="RX3 search: accents are ignored (NINO finds NIÑO)\n";write(2,m,sizeof(m)-1);
 }
+/* ---- Tempo fader in whole BPM ----
+   The fader reaches the engine only through DjEngineIF::setTempoSlider(channel, s) at 0x45e6c (one caller,
+   PlayerInnards::onKey_TempoSlider), s from -1 to +1. Tempo::setSliderPosition turns s into the tempo in 0.01 %
+   steps as trunc(s * A * C * 100) * B, with {A, B, C} from Tempo::STEP_TBL_ at 0x41c8b0 for the deck's range:
+   ±6 % {6, 2, 0.5} = 0.02 % steps, ±10 % {10, 5, 0.2} and ±16 % {16, 5, 0.2} = 0.05 %, WIDE {100, 50, 0.02} = 0.5 %.
+   The screen shows (BPM x 100 + 5) / 10, i.e. rounded to 0.1 BPM. set_tempo_whole() takes the BPM the fader asks
+   for, rounds it to a whole BPM inside the range, and passes the s of the firmware step nearest to it: at 124 BPM a
+   step is 0.025 BPM (±6 %) or 0.06 BPM (±10/16 %), so the screen reads 125.0, 126.0...; in WIDE a step is 0.6 BPM, so
+   it is the nearest one. The track's own BPM comes from DjEngineIF::getPlayerBpm(ch, false) at 0x4aca0, in 0.01 BPM
+   (true gives the playing BPM; -1 = no beat grid: then the fader works as before). It then calls PlayEngine::setTempoSlider (0x5dd70) on the engine at 0x011497d0, which
+   is what the replaced function does once the engine exists. RX3_TEMPO_WHOLE_BPM=0 keeps the firmware's steps. */
+struct tempo_step{int a,b;double c;};
+static int round_int(double x){return x>=0?(int)(x+.5):-(int)(-x+.5);}
+/* The fader position s for the whole BPM nearest to the one s asks for, base = the track's BPM. */
+static float whole_bpm_slider(float s,double base,const struct tempo_step *st){
+ double q=st->a*st->c*100,step=st->b/10000.0;   /* q: fader units per firmware step, step: one step as a fraction */
+ int kmax=(int)(q+1e-6),k=(int)(s*q);
+ int n=round_int(base*(1+k*step));
+ double hi=base*(1+kmax*step),lo=base*(1-kmax*step);
+ if(n>hi)n=(int)hi;
+ if(n<lo){n=(int)lo;if(n<lo)n++;}
+ k=round_int((n/base-1)/step);
+ if(k>kmax)k=kmax;
+ if(k<-kmax)k=-kmax;
+ return k==kmax?1.f:k==-kmax?-1.f:k?(float)((k+(k>0?.5:-.5))/q):0.f;   /* mid-step, so trunc() lands on k */
+}
+static int set_tempo_whole(void *engine_if,int ch,float s){
+ char *pe=*(char**)0x011497d0;if(!pe)return 0;   /* PlayEngine: created at start-up, long before a fader move */
+ char **players=*(char***)(pe+12),**end=*(char***)(pe+16);
+ if((ch==0||ch==1)&&ch<end-players&&players[ch]){
+  int orig=((int(*)(void*,int,int))0x4aca0)(engine_if,ch,0);   /* DjEngineIF::getPlayerBpm(ch, false) */
+  char *t=*(char**)(players[ch]+0xe94);           /* Player -> Tempo */
+  int r=*(int*)(t+8);                             /* range, raised to the range limit as setSliderPosition does */
+  if(t[36]&&!t[37]&&r<*(int*)(t+40))r=*(int*)(t+40);
+  if(orig>0&&orig<100000&&r>=0&&r<4)s=whole_bpm_slider(s,orig/100.0,(const struct tempo_step*)0x41c8b0+r);
+ }
+ return ((int(*)(void*,int,float))0x5dd70)(pe,ch,s);
+}
+static void install_tempo_whole(void){
+ const char *e=getenv("RX3_TEMPO_WHOLE_BPM");if(e&&*e=='0')return;
+ volatile unsigned *f=(volatile unsigned*)0x45e6c;
+ if(f[0]!=0xe92d41f0u||f[1]!=0xe1a05001u){const char m[]="RX3 tempo: setTempoSlider is not the expected v1.19 code; the fader keeps its fine steps\n";write(2,m,sizeof(m)-1);return;}
+ void *page=(void*)0x45000;
+ if(mprotect(page,0x1000,7)){const char m[]="RX3 tempo: cannot write the player's code; the fader keeps its fine steps\n";write(2,m,sizeof(m)-1);return;}
+ f[1]=(unsigned)(uintptr_t)set_tempo_whole;f[0]=0xe51ff004u;   /* ldr pc, [pc, #-4] */
+ mprotect(page,0x1000,5);
+ register long r0 asm("r0")=0x45e6c;register long r1 asm("r1")=0x45e74;register long r2 asm("r2")=0;register long r7 asm("r7")=0xf0002;
+ asm volatile("svc 0":"+r"(r0):"r"(r1),"r"(r2),"r"(r7):"memory");   /* cacheflush */
+ const char m[]="RX3 tempo: the tempo fader moves in whole BPM\n";write(2,m,sizeof(m)-1);
+}
 __attribute__((constructor))static void start_control(void){
  if(!program_invocation_short_name||strcmp(program_invocation_short_name,"rbp-pi"))return;
  install_search_fold();
+ install_tempo_whole();
  unsigned long thread;pthread_create(&thread,0,control_thread,0);
 }
