@@ -28,7 +28,7 @@ K = dict(play=0x4101, cue=0x4102, shift=0x4103, vinyl=0x4104, temporange=0x4107,
          fxonoff=0x448d, tap=0x4492, fxtime=0x448e, fxdepth=0x448f, beatprev=0x4490, beatnext=0x4491, fxselect=0x448b, fxch=0x448c,
          callnext=0x4322, callprev=0x4323,
          trim=0x5019, eqh=0x501a, eqm=0x501b, eql=0x501c, fader=0x501e, hpcue=0x5020, color=0x509d,
-         cfxfilter=0x50a6, cfxknob=0x50a7, cross=0x6017, browse=0x202, usb1=0x209, mastercue=0x4407)
+         cfxfilter=0x50a6, cfxknob=0x50a7, cross=0x6017, xfcurve=0x6018, browse=0x202, usb1=0x209, mastercue=0x4407)
 PAD = [0x4117 + i for i in range(8)]
 LEAVE_CUE_STANDBY = 0xFFFC   # control-shim.c: before a jog or loop move on a paused deck
 
@@ -254,6 +254,7 @@ def note(status, n, vel):
         if n == 0x63: press(K['mastercue'], 0, down); return                               # MASTER CUE
         if n == 0x00 and down: cfx_toggle(); return                                          # SMART CFX: effect on / off
         if n == 0x08 and down: cfx_index = (cfx_index + 1) % len(CFX); unshifted(select_cfx); return  # SHIFT + SMART CFX: next effect
+        if n == 0x01 and down: xfader_set(not xfader_on); return                            # SMART FADER: crossfader THRU / curve
         m = MIXER_NOTES.get(n)
         if m:
             key, deck = m
@@ -267,6 +268,7 @@ def note(status, n, vel):
                 elif rotary_forwarding[0]: press(K['rotary'], 0, False)
             else: press(K[key], deck, down)
             return
+        if down: print('controller-bridge: mixer note 0x%02X is not mapped' % n, flush=True)
     elif ch in (7, 9):                      # performance pads, deck 1 / deck 2
         deck = 1 if ch == 7 else 2
         if ctl_id in PAD_BANKS:
@@ -518,13 +520,30 @@ SHARED_BLINK_MS = int(os.environ.get('RX3_SHARED_BLINK_MS', '1000'))  # blinking
 LOOP_ADJUST_BLINK_MS = int(os.environ.get('RX3_LOOP_ADJUST_BLINK_MS', '500'))  # LOOP IN or OUT alone while adjusting that end
 BEAT_FX_LED = 48                                               # BEAT FX ON/OFF: blinks while an effect is on (0x94/0x95 0x47)
 MASTER_CUE_LED = 51                                                    # mixer channel (0x96) note 0x63
-# VU meters: the RX3's own channel meter steps (ui::Mixer::MonoLvMeter::calcLedValue: 0-11 segments for -24..+14 dB,
-# table from the firmware), sent as 0-127 on CC 0x02 like Mixxx does; the FLX4 picks its segments from that.
-def meter_step(db):
-    if db is None or db < -24: return 0
-    if db > 14: return 11
-    return (1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 2, 3, 3, 3, 4, 4, 4, 5, 5, 5, 6, 6, 6, 7, 7, 7, 8, 8, 8,
-            9, 9, 9, 10, 10, 10)[db + 24]
+# VU meters. The firmware's channel level is in the RX3 meter's dB (LevelMeter::THRESHOLDS_: 0 dB = -21 dBFS peak,
+# +21 = full scale). The FLX4's 5 meter LEDs light from CC 0x02 values of about 37, 64, 86, 100 and 118 (measured with
+# pc/flx4-meter-sweep.py). rekordbox drives them hotter than the RX3's own 11-segment scale would (the RX3 shows a
+# loud track at trim centre around +8 dB, 8 of 11 segments; rekordbox lights all 5 FLX4 LEDs on it), so each LED gets
+# its own dB threshold and the value sent is the middle of that LED's band.
+FLX4_METER = ((10, 127), (6, 110), (0, 93), (-9, 75), (-18, 50))   # (from dB, CC value), top LED first
+def meter_value(db):
+    if db is None: return 0
+    for threshold, value in FLX4_METER:
+        if db >= threshold: return value
+    return 0
+# The firmware's level is the peak since its own meter last read it (ui::Mixer::checkLedStat clears it after every
+# read), so a read between two of those finds anything from the real peak down to silence. Hold the peak instead:
+# rise at once, fall METER_FALL_DB_S dB per second, like a hardware meter.
+METER_FALL_DB_S = float(os.environ.get('RX3_METER_FALL_DB_S', '30'))
+meter_held = {1: (-99.0, 0.0), 2: (-99.0, 0.0)}
+def meter_db(deck, now):
+    db = firmware_leds.level_db(deck)
+    db = -99.0 if db is None or db < -99 else float(db)
+    held, at = meter_held[deck]
+    held -= (now - at) * METER_FALL_DB_S
+    if db > held: held = db
+    meter_held[deck] = (held, now)
+    return int(held) if held > -99 else None
 led_sent = {}
 def led_set(status, note, on):
     if led_sent.get((status, note)) != on: led_sent[(status, note)] = on; led(status, note, on)
@@ -540,17 +559,19 @@ def led_loop():
         print('controller-bridge: button lights follow the firmware (%s)' % firmware_leds.PATH, flush=True)
         for d in (1, 2): select_pad_mode(d, 0x1B)
     else: print('controller-bridge: no firmware LED table (old player shim?): only the pad mode buttons are lit', flush=True)
+    xfader_set(False)                       # THRU, as the firmware starts; also after a bridge restart, so the light matches
     while True:
         time.sleep(0.03)
         if not firmware_leds.read(): continue
         now = time.time()
         led_set(0x96, 0x63, firmware_leds.lit(MASTER_CUE_LED, 1, now=now))
         led_set(0x96, 0x00, cfx_active())              # SMART CFX: held lit while a colour FX is on
+        led_set(0x96, 0x01, xfader_on)                 # SMART FADER: lit while the crossfader is on a curve
         cfx_publish()
         loops, fx, decks = firmware_leds.shared_lights(now=now); led_set(0x94, 0x47, fx); led_set(0x95, 0x47, fx)
         for d in (1, 2):
             show_pad_mode(d)
-            vu = round(meter_step(firmware_leds.level_db(d)) * 127 / 11)
+            vu = meter_value(meter_db(d, now))
             if led_sent.get(('vu', d)) != vu: led_sent[('vu', d)] = vu; midi_write(bytes([0xB0 + d - 1, 0x02, vu]))
             for led_id, n in DECK_LEDS.items(): led_set(0x90 + d - 1, n, decks[d][led_id])
             for n, on in zip(LOOP_LEDS, loops[d]): led_set(0x90 + d - 1, n, on)
@@ -606,6 +627,17 @@ def cfx_active():
         e = firmware_leds.entry(led_id, 1)
         if e and e[0] and e[1] == 2: return True
     return False
+# CROSS FADER CURVE: the RX3's panel switch is key 0x6018 with operation 5 and the switch position as its value
+# (ui::XFaderInnards::onEv_FaderCurveSwitched): 0 THRU leaves both channels off the crossfader; 1, 2 and 3 pick a curve
+# and assign CH1 to A and CH2 to B. The crossfader starts on THRU; SMART FADER switches between THRU and
+# RX3_XFADER_CURVE (default 2), and its light is on while the crossfader works.
+XFADER_CURVE = int(os.environ.get('RX3_XFADER_CURVE', '2'))
+xfader_on = False
+def xfader_set(on):
+    global xfader_on
+    xfader_on = on; value = XFADER_CURVE if on else 0
+    send(K['xfcurve'], 5, 0, value, float(value))
+    print('controller-bridge: crossfader %s' % ('curve %d' % value if on else 'THRU'), flush=True)
 def cfx_toggle():
     # The active effect's key again switches it off; the chosen one's key switches it back on. Only the bridge picks
     # the effect, so cfx_index is the one on.

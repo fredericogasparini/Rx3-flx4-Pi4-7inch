@@ -50,6 +50,13 @@ after that. Unless a change says otherwise, it has been tested only in the PC em
 - SHIFT + SMART CFX selects the next COLOR FX.
 - The presenter shows the selected COLOR FX on the "Bars" row of the DECK 1 / DECK 2 boxes, in blue while the
   effect is on.
+- SMART FADER is the RX3's CROSS FADER CURVE switch. The crossfader starts on THRU (off) with the light off, as the
+  RX3 does; SMART FADER switches it to curve 2 (`RX3_XFADER_CURVE`) and back. The player shim no longer forces the
+  crossfader to A/B at start.
+- The channel level meters read like rekordbox's. The bridge holds the peak, because the firmware clears its level each
+  time its own meter reads it. Each of the FLX4's 5 LEDs also gets its own dB threshold (-18, -9, 0, +6, +10), set
+  from the CC values that light them. Before, a loud track at trim centre lit only 3 LEDs, and all 5 only at full
+  trim.
 - SHIFT + BEAT > is TAP, and SHIFT + BEAT < is AUTO. The FLX4's SHIFT reaches the firmware too, so the bridge lets go
   of it while it sends TAP or a CFX key.
 

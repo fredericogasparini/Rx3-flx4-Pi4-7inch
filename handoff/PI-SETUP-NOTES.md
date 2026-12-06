@@ -24,6 +24,21 @@ The upstream sections are kept as written: the older ones describe layouts that 
   "Bars" row of the DECK 1 / DECK 2 boxes (y 174 and 395, x 11-178), only where the box's row separators are.
 - VINYL / SLIP / Q touch buttons: at the right end of each deck's title bar (y 584-633), lit from LED ids 3, 11, 12.
   The touch holds the deck's key (0x4104, 0x4110, 0x410b) while the finger is down.
+- VU meters:
+  - LevelMeter::THRESHOLDS_ (0x4232bc) are peak amplitudes per dB, with 0 dB at 0.0886 (-21 dBFS, GAIN_ADJUST_DB
+    21.04). The channel's peak is held until the RX3's own meter reads it: ui::Mixer::checkLedStat calls
+    clearInputChLevels after every read. A read from outside therefore finds anything from the peak down to silence:
+    a loud track at trim centre read every 5 ms spread from -25 to +15 dB, mostly +4..+8. The bridge holds the peak
+    (falling 30 dB/s).
+  - The FLX4's 5 meter LEDs light from CC 0x02 values of about 37, 64, 86, 100 and 118 (pc/flx4-meter-sweep.py).
+    rekordbox lights all 5 on a track that the RX3's scale puts at +8 dB (8 of its 11 segments), so the bridge maps
+    the dB straight to the LEDs: -18, -9, 0, +6 and +10 dB.
+  - ui::Mixer::MonoLvMeter::midi2LedValue (0x2d26a8) turns a meter value from rekordbox into the RX3's 11 segments:
+    0 up to 59, then one segment from 60, 65, 70, 75, 79, 84, 89, 94, 99, 104 and 109. Sending the RX3's steps in that
+    scale lit only 3 of the FLX4's LEDs, so that scale is not the one the FLX4 is driven with.
+- Crossfader curve switch: key 0x6018 (FaderCurveSW), op 5, value = uif::IKeyInput::SW_FADER_CURVE.
+  XFaderInnards::onEv_FaderCurveSwitched: 0 = THRU (both channels' assign THRU), 1 = curve 1, 2 = curve 0,
+  3 = curve 2 (DjEngineIF::setCrossFaderCurve), each also assigning CH1 = A and CH2 = B.
 - Headphone CUE on channel 1 is on at every start: that is the firmware's default, not stored in XdjSettings.dat.
 
 
@@ -138,7 +153,7 @@ Measured with `vcgencmd pmic_read_adc` (VDD_CORE current x volt, 15 s averages),
   channel level in dB (INT_MIN = silence): InputChannel+88 holds the L/R peak, matched against
   LevelMeter::THRESHOLDS_. The shim appends both channels' levels (int32) after the LED table; the bridge turns them
   into the RX3's own meter steps (MonoLvMeter::calcLedValue's table 0x4ce780: 0 below -24 dB, ~3 dB a step, 11 above
-  +14 dB) and sends step*127/11 on CC 0x02 of 0xB0/0xB1 (Mixxx sends vu_meter*127 there).
+  +14 dB). This fork maps the level onto the FLX4's own 5 LEDs instead (see "This fork").
 - 2026-10-02, once: JuceALSA spun in a SIGSEGV loop in playengine::BeatSync::checkPrecision (0x7c404, [[sp+12]+4]
   is null, +0x24 read; the firmware's handler returns to the faulting instruction), ~32 000 faults/s, all audio gone
   until restart. Not reproduced in four attempts (incl. faders/trims/master cue/hot cues, 12-round soak). The shim
