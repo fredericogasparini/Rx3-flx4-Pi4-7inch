@@ -177,7 +177,8 @@ sh pc/run.sh --size 1024x600 --fit --touch mt
 ```
 
 `sh pc/run.sh --help` lists the options: the panel size, fit or stretch, single-touch or multitouch, the filter, and
-which USB stick to use. The FLX4 works when it is plugged into the PC. `pc/test-layout.c` checks the touch layout
+which USB stick to use, and `--no-sound`. The FLX4 works when it is plugged into the PC, sound included: master on
+its master outputs, headphones on its phones jack (it may click under emulation). `pc/test-layout.c` checks the touch layout
 maths. `pc/flx4-meter-sweep.py` finds the CC values that light the FLX4's level meter LEDs.
 
 ## Firmware is not included

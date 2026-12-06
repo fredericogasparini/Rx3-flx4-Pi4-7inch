@@ -41,6 +41,10 @@ There are two levels of testing here:
 - Unplugging and replugging the FLX4 keeps the crossfader curve, the pad modes and the chosen effects (several
   replugs in a row).
 
+**Emulator sound (development only)**
+- The headphones play on the FLX4 plugged into the PC, in real time with no underruns. The master outputs were not
+  listened to; the stream reaches them in the same way.
+
 ## Verified on hardware by upstream
 
 **System**

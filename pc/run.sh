@@ -2,7 +2,7 @@
 # run.sh -- run the RX3 player and this repository's host helpers on a PC, in a window (PC only).
 #
 #   sh pc/run.sh [--usb DIR] [--no-usb] [--size WxH] [--fit|--stretch]
-#                [--touch st|mt|mt-swap] [--filter area-sharp|area|nearest]
+#                [--touch st|mt|mt-swap] [--filter area-sharp|area|nearest] [--no-sound]
 #
 #   --usb DIR           a rekordbox stick to offer as USB1 (default: the first mounted one with PIONEER/)
 #   --size WxH          the fake panel (default 800x480)
@@ -11,6 +11,8 @@
 #   --touch             the fake touch panel: st single touch in pixels (default), mt
 #                       type-B multitouch 0..4095 like a USB HID panel, mt-swap the same
 #                       with swapped axes (add RX3_TOUCH_SWAP_XY=1 to the environment to fix)
+#   --no-sound          keep the player silent even with a DDJ-FLX4 plugged in
+#                       (PC_AUDIO_MS=40 in the environment: a bigger sound buffer if it clicks)
 #
 # The same pieces as on the Pi, in the same places:
 #   * the player: the chroot in ../rootfs (built by handoff/build-rootfs.sh from XDJ-RX3 v1.19)
@@ -23,7 +25,9 @@
 #   * the touchscreen is the mouse (viewer.py -> FIFO -> pcfake.so evdev -> touch bridge);
 #   * the stick is a read-only bind plus a writable copy of its PIONEER folder, instead of
 #     the Pi's fuse-overlayfs copy-on-write layer; the stick itself is never written;
-#   * no sound (qemu-user cannot pass ALSA PCM ioctls).
+#   * the sound card: qemu-user cannot pass ALSA PCM ioctls, so the player writes to null PCMs and
+#     pcaudio.so copies master and headphones to two FIFOs; audio-out.py plays them on the FLX4
+#     (outputs 1/2 and 3/4, as on the Pi). Under emulation it may click and drop out.
 # A DDJ-FLX4 plugged into the PC drives it as on the Pi.
 set -u
 
@@ -39,6 +43,7 @@ TOUCH=${PCFAKE_TOUCH:-st}
 FILTER=${RX3_FILTER:-}
 USB=
 USB_AUTO=1
+SOUND=1
 # Container image with qemu-user (pc/Dockerfile: docker build -t rx3-pc pc/). An older image named rbpi4b-build works too.
 IMAGE=${PC_WINDOW_IMAGE:-rx3-pc}
 docker image inspect "$IMAGE" >/dev/null 2>&1 || { docker image inspect rbpi4b-build >/dev/null 2>&1 && IMAGE=rbpi4b-build; }
@@ -54,7 +59,8 @@ while [ $# -gt 0 ]; do
         --stretch) FIT=stretch; shift ;;
         --touch) TOUCH=$2; shift 2 ;;
         --filter) FILTER=$2; shift 2 ;;
-        -h|--help) sed -n '2,12p' "$0"; exit 0 ;;
+        --no-sound) SOUND=0; shift ;;
+        -h|--help) sed -n '2,15p' "$0"; exit 0 ;;
         *) die "unknown option $1" ;;
     esac
 done
@@ -97,10 +103,17 @@ python3 -c "open('$R/dev/gpiodrv','wb').write(bytes([1])*4096)"
 [ -d "$R/tmp" ] && find "$R/tmp" -mindepth 1 -delete
 # No sound card in the container: the shim sends master/cue to rx3out/rx3cue,
 # which on the PC are silent null PCMs (a failed open crashes the firmware).
-[ -f "$HERE/pcaudio.so" ] || "$HERE/arm-linux-gnueabi-gcc" -march=armv7-a -shared -fPIC -O2 -fno-builtin -nostdlib \
+[ "$HERE/pcaudio.so" -nt "$HERE/pcaudio.c" ] || "$HERE/arm-linux-gnueabi-gcc" -march=armv7-a -shared -fPIC -O2 -fno-builtin -nostdlib \
     -o "$HERE/pcaudio.so" "$HERE/pcaudio.c" || die "could not build pcaudio.so"
 cp "$HERE/pcaudio.so" "$R/tmp/pcaudio.so"   # 0 channels -> 2 (see pcaudio.c)
 printf 'pcm.rx3out { type null }\npcm.rx3cue { type null }\n' > "$R/etc/asound.conf"
+# The sound on the FLX4 plugged into the PC: pcaudio.so writes to these FIFOs only when they exist.
+if [ "$SOUND" = 1 ] && aplay -l 2>/dev/null | grep -q DDJFLX4; then
+    mkfifo -m 600 "$R/tmp/rx3pc-master" "$R/tmp/rx3pc-cue"
+    echo "rx3-pc: sound on the DDJ-FLX4 (master 1/2, headphones 3/4; may click under emulation)"
+else
+    [ "$SOUND" = 1 ] && echo "rx3-pc: no DDJ-FLX4 sound card on the PC: no sound"
+fi
 
 NAME=rx3-pc-$$
 PIDS=
@@ -151,6 +164,10 @@ PIDS="$PIDS $!"
 LD_PRELOAD="$RUN/pcfake.so" FAKEFB_PATH="$RUN/panel.fb" FAKETOUCH_DEV="$RUN/touch.fifo" \
     "$B/rx3-touch-bridge" "$RUN/touch.fifo" "$R/dev/tsc2007_2-0048" >"$RUN/touch.log" 2>&1 &
 PIDS="$PIDS $!"
+if [ -p "$R/tmp/rx3pc-master" ]; then
+    python3 -I "$HERE/audio-out.py" "$R/tmp/rx3pc-master" "$R/tmp/rx3pc-cue" >"$RUN/audio.log" 2>&1 &
+    PIDS="$PIDS $!"
+fi
 # The controller bridge, once the player is up (rx3-start.sh waits 4 s; emulation is slower).
 (
     until grep -q "control adapter ready" "$RUN/rx3-player.log" 2>/dev/null; do

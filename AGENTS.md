@@ -83,7 +83,8 @@ the chroot's `/dev/fb0` at offset `RX3_FB_SNAP`, ARGB 1280x800) and pick points 
 ## The PC emulator (`pc/`)
 
 Runs the same chroot under qemu-user in a container, with the presenter, touch bridge and controller bridge
-natively on the PC. A DDJ-FLX4 plugged into the PC works; there is **no sound**.
+natively on the PC. A DDJ-FLX4 plugged into the PC works, sound included: `pc/pcaudio.c` copies master and
+headphones to FIFOs and `pc/audio-out.py` plays them on the FLX4 (outputs 1/2 and 3/4). Under qemu it may click.
 
 ```bash
 docker build -t rx3-pc pc/                       # once: cross compiler + qemu-user image
@@ -95,7 +96,7 @@ gcc -O2 -Wall -Wno-misleading-indentation -Wno-unused-function -o /tmp/test-layo
 
 After changing a shim, rebuild `rootfs/lib/fbshim.so` with the `build-rootfs.sh` compiler line (via
 `pc/arm-linux-gnueabi-gcc`). Logs of the last run are in `run/`: `rx3-player.log` (player and shims, including the
-"RX3 frames" statistics), `present.log`, `touch.log`, `controller.log`; the run before it is kept in `run.prev/`. The panel is `run/panel.fb` (BGRX at the
+"RX3 frames" statistics), `present.log`, `touch.log`, `controller.log`, `audio.log`; the run before it is kept in `run.prev/`. The panel is `run/panel.fb` (BGRX at the
 `--size`).
 
 Testing ARM code without the player: compile a small harness that `#include`s the shim source, statically, with
