@@ -3,15 +3,19 @@
 Planned work, in phases. Phases 1-5 are upstream's plan (mutlisensor and mikayla-fox), marked with what has been
 done since. Effort: S = an evening, M = a few sessions, L = open-ended (reverse engineering involved).
 
+Items struck through and marked **dropped** were ruled out by this fork's owner (2026-12-06); they are listed under
+[Dropped](#dropped-by-this-forks-owner). This fork targets one machine: a Pi 4B with a 1024x600 panel and a
+DDJ-FLX4.
+
 ## This fork — next
 
 | Item | Why | Effort |
 |---|---|---|
 | **Run it on a Pi 4 with the 1024x600 panel** | Everything the fork added was tested in the PC emulator only: display, USB touch axes, presenter CPU cost, POWER OFF, EJECT, crossfader sound, level meters on the real audio path. See [STATUS.md](STATUS.md#still-to-check-on-a-pi) | S |
 | **Publish the fork** | Waiting for mikayla-fox's permission (her repository has no licence) | S |
-| MASTER TEMPO touch button | The RX3's key lock has no FLX4 control and no touch button yet; wilfred's UI puts MT where this fork has Q | S |
-| Stick names on screen | The SOURCE screen shows USB1/USB2 only; the labels are already in `/tmp/rx3-labels` | S |
-| SHIFT + LOAD | Free on the FLX4; candidates: load to the other deck, or INSTANT DOUBLES | S |
+| ~~MASTER TEMPO touch button~~ | **Dropped** | — |
+| ~~Stick names on screen~~ | **Dropped** | — |
+| ~~SHIFT + LOAD~~ | **Dropped** | — |
 
 ## Phase 1 — Polish and safety — done 2026-10-09
 
@@ -33,10 +37,10 @@ PAD FX2. The original plan:
 
 | Item | Why | Effort |
 |---|---|---|
-| Unmapped SHIFT layer | SHIFT + CUE (to start), SHIFT + BEAT FX ON (all off), SHIFT + browse turn (waveform zoom), beat jump size on SHIFT + pads 7/8. *Fork: SHIFT + jog (SEARCH), SHIFT + 1/2X / 2X (DELETE / MEMORY), SHIFT + BEAT ◀ / ▶ (AUTO / TAP) and SHIFT + SMART CFX done.* | S–M |
+| Unmapped SHIFT layer | Beat jump size on SHIFT + pads 7/8. *Fork: SHIFT + jog (SEARCH), SHIFT + 1/2X / 2X (DELETE / MEMORY), SHIFT + BEAT ◀ / ▶ (AUTO / TAP) and SHIFT + SMART CFX done. SHIFT + CUE, SHIFT + BEAT FX ON and SHIFT + browse turn **dropped**.* | S |
 | ~~SLIP LOOP pad mode~~ | Done upstream in v1.4.0: PAD FX 1 (Slip Loop ↔ Release FX) | S |
 | Remaining lights | Track-loaded lights (`0x9F`). *Fork: SMART CFX and SMART FADER lights done.* | S |
-| MASTER TEMPO / VINYL mode | No FLX4 control. *Fork: VINYL (and SLIP, QUANTIZE) are touch buttons in each deck's title bar; MASTER TEMPO is still open.* | S |
+| MASTER TEMPO / VINYL mode | No FLX4 control. *Fork: VINYL (and SLIP, QUANTIZE) are touch buttons in each deck's title bar; a MASTER TEMPO button was **dropped**.* | S |
 | ~~DDJ-400 on hardware~~ | Done upstream: tested on a Pi 4 (v1.3.1) | S |
 | Key map as data | Move the mapping into a per-controller table file so other controllers need no code | M |
 
@@ -46,18 +50,18 @@ PAD FX2. The original plan:
 |---|---|---|
 | Multi-hour soak | Memory growth, FUSE overlay behaviour, LED/VU threads, thermal steady state with and without a fan | M |
 | Reproduce the audio crash loop | `BeatSync::checkPrecision` null read; find the trigger (deck states, sync/master changes) and avoid it | L |
-| SD card wear and power loss | Read-only root or overlay for the OS, so pulling the plug mid-set cannot corrupt anything | M |
+| ~~SD card wear and power loss~~ | **Dropped** | — |
 | USB edge cases | Sticks without a rekordbox export, exFAT, very large libraries, removal during load | M |
-| Wi-Fi | Sessions dropped with power save on at −70 dBm; disable power save permanently or document Ethernet | S |
+| ~~Wi-Fi~~ | **Dropped** | — |
 
 ## Phase 4 — RX3 features not yet exercised
 
 | Item | Why | Effort |
 |---|---|---|
-| Recording | The REC tab is there; where does the firmware write, and can it reach a stick through the overlay? | M |
-| MIC / AUX | The FLX4 has a mic input; route its capture channels to the RX3's MIC channel | M |
+| Recording | The REC tab is there; where does the firmware write, and can it reach a stick through the overlay? *Kept for some day.* | M |
+| ~~MIC / AUX~~ | **Dropped** | — |
 | Device Library Plus sticks | Firmware 1.19 reads only the classic `export.pdb`; sticks exported for Device Library Plus only show nothing. Convert or document | M |
-| PRO DJ LINK / rekordbox link | Network features over Ethernet: link export, history | L |
+| ~~PRO DJ LINK / rekordbox link~~ | **Dropped** | — |
 | Sampler / pad FX | The RX3 has no sampler pads; an engine-side sampler would be new work | L |
 
 ## Phase 5 — Platform (deferred from earlier planning)
@@ -65,7 +69,7 @@ PAD FX2. The original plan:
 | Item | Why | Effort |
 |---|---|---|
 | ~~Other displays~~ | Done: one installer for DSI and HDMI upstream (v1.3.0); this fork adds `RX3_FIT=fit` and the side column for wide panels such as 1024x600 | M |
-| Other boards | Pi 4 / Pi 3: see [Raspberry Pi 4 and 3](#raspberry-pi-4-and-3) below | M |
+| ~~Other boards~~ | **Dropped**: this fork runs on one Pi 4B. Upstream's notes are kept below for reference | — |
 | Other controllers | DDJ-FLX6, DDJ-REV1 etc. through the key map table (phase 2) | M each |
 | Other XDJ firmware | Other models' firmware: the addresses in the shims are 1.19-specific | L |
 | One-step image | A flashable SD image instead of clone + install | M |
@@ -113,7 +117,8 @@ how smooth and how quickly the screen follows.
 | Heat | Throttles at 80 °C; heatsink or fan advised | Throttles at 80 °C; heatsink needed under this load |
 | RAM | 2 GB+ fine | 1 GB: fits, nothing else running |
 
-**Plan (when a board is available)**
+**Plan (when a board is available)** — **dropped** for this fork (per-model defaults are not needed for a single Pi 4B;
+measuring on it is the "Run it on a Pi 4" item above)
 
 1. Detect the model (`/proc/device-tree/model`) in `rx3-env.sh` and pick defaults: Pi 5 as now; Pi 4
    `RX3_FW_FPS=30`; Pi 3 `RX3_FW_FPS=20`, `RX3_FILTER=nearest`. All still overridable in `rx3.conf`.
@@ -122,3 +127,20 @@ how smooth and how quickly the screen follows.
 3. Check the board-specific items above (power cut, display vsync, USB load with both sticks playing).
 4. Write the result into `INSTALL.md` ("Running on a Raspberry Pi 4 / 3B+").
 
+## Dropped by this fork's owner
+
+Ruled out on 2026-12-06; not planned for this fork.
+
+| Item | Note |
+|---|---|
+| SHIFT + CUE (jump to the track start) | Not needed |
+| SHIFT + LOAD (INSTANT DOUBLES, or load to the other deck) | Not needed |
+| SHIFT + BEAT FX ON/OFF (all effects off) | Not needed |
+| SHIFT + browse turn (waveform zoom) | The browse knob already zooms without SHIFT |
+| Stick names on the SOURCE screen | Not needed |
+| MASTER TEMPO touch button | Not needed |
+| Per-board defaults and other boards (Pi 3, Pi 5) | The fork runs on one Pi 4B |
+| MIC / AUX inputs | Not needed |
+| PRO DJ LINK / rekordbox link | Not needed |
+| SD card wear / read-only root | Not needed |
+| Wi-Fi power save | Not needed |
