@@ -43,7 +43,8 @@ after that. Unless a change says otherwise, it has been tested only in the PC em
 - Jog dead zone: lifting or shaking the FLX4 rocked the platters, which sent single -1 / +1 ticks in turn and nudged
   the decks. An untouched jog (side, or top not touched) now starts a rotation only once its ticks add up to
   `RX3_JOG_DEADZONE` (default 5 of 720 per turn) in one direction, with no gap over 0.2 s; then they go out at once,
-  and every tick after that until the wheel rests. Scratching is not affected. `RX3_JOG_SCALE` and the new setting
+  and every tick after that until the wheel has rested for 0.2 s (so a slow pitch-bend nudge stays smooth instead of
+  coming out in jumps of 5). Scratching is not affected. `RX3_JOG_SCALE` and the new setting
   are now passed to the bridge on the Pi (`bridge-start.sh`; `RX3_JOG_SCALE` was documented but never reached it).
 - The lights follow rekordbox:
   - In a playing loop, LOOP IN and LOOP OUT blink together every 1 s, in step on both decks and with PLAY, SYNC and
@@ -218,6 +219,19 @@ after that. Unless a change says otherwise, it has been tested only in the PC em
   thread, and the firmware's own drawing waits for it: in the emulator its frames stalled for 0.3-0.7 s several
   times a minute while a title moved, even at a third of the calls. With the scroll off there were no stalls, so it
   was removed. A version that redraws from the firmware's own drawing thread could come back later.
+
+## Review fixes
+
+- Jog dead zone: once a turn has passed it, the zone stays open until the wheel rests for 0.2 s. Before, the jog's own
+  0.08 s idle stop closed it again, so a slow nudge on the side ring went out in jumps of 5 ticks and lost the last
+  1-4 ticks of each nudge.
+- The bridge saves its state (`/tmp/rx3-bridge-state`) under a lock: the MIDI thread and the light thread both write
+  it, and a torn file made a restarted bridge reset the crossfader, pads and effects of a running set. A state file
+  of the wrong shape is ignored instead of stopping the bridge.
+- Presenter labels longer than the cache key (23 characters) are drawn from their full text instead of matching
+  another label that starts the same way.
+- Checked and left as is: `put_loads` in `control-shim.c` passes the engine pointer to `DjEngineIF::isLoaded` /
+  `isLoading`, but both ignore it and read the PlayEngine at 0x011497d0, which the shim checks first.
 
 ## Still to check on a Pi
 

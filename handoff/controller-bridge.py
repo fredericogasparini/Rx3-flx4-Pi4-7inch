@@ -48,15 +48,17 @@ def state_load():
         st['pad_mode'] = {int(k): v for k, v in st['pad_mode'].items()}
         st['rx3_mode'] = {int(k): v for k, v in st['rx3_mode'].items()}
         return st
-    except (OSError, ValueError, KeyError, AttributeError): return None
+    except (OSError, ValueError, KeyError, AttributeError, TypeError): return None
 restored = state_load()
+state_lock = threading.Lock()               # the MIDI thread and the LED thread (xfader_set) both save
 def remember():
-    try: st = dict(pad_mode=pad_mode, rx3_mode=rx3_mode, cfx_index=cfx_index, beatfx_index=beatfx_index, xfader_on=xfader_on)
-    except NameError: return                # still starting up: nothing chosen yet
-    try:
-        with open(BRIDGE_STATE + '.new', 'w') as f: json.dump(st, f)
-        os.replace(BRIDGE_STATE + '.new', BRIDGE_STATE)
-    except OSError: pass
+    with state_lock:
+        try: st = dict(pad_mode=pad_mode, rx3_mode=rx3_mode, cfx_index=cfx_index, beatfx_index=beatfx_index, xfader_on=xfader_on)
+        except NameError: return            # still starting up: nothing chosen yet
+        try:
+            with open(BRIDGE_STATE + '.new', 'w') as f: json.dump(st, f)
+            os.replace(BRIDGE_STATE + '.new', BRIDGE_STATE)
+        except OSError: pass
 def send(key, op, ch=0, value=0, analog=0.0, extra=0):
     if LOG: print('%s key=%04x op=%d ch=%d val=%d a=%.3f x=%d' % (time.strftime('%H:%M:%S'), key, op, ch, value, analog, extra), flush=True)
     try: os.write(fifo, struct.pack('<iiiifi', key, op, ch, value, analog, extra))
@@ -150,12 +152,13 @@ jog_scale = float(os.environ.get('RX3_JOG_SCALE', '1'))
 # Dead zone for a jog that nobody is touching (the side ring, or the top while not touched): lifting or shaking the
 # controller rocks the platters, which send single ticks of -1 / +1 in turn (seen in the log as b0/b1 21 3f / 41)
 # and moved the decks. A rotation only starts once the ticks add up to RX3_JOG_DEADZONE in one direction, with no gap
-# over JOG_DEADZONE_GAP s between them; then they are sent all at once, and every tick after that until the wheel
-# rests. A hand turning the wheel gets there within a few degrees (720 ticks per turn). Touched (scratch) ticks pass
-# at once. 0 turns it off.
+# over JOG_DEADZONE_GAP s between them; then they are sent all at once, and every tick after that passes at once
+# until the wheel rests for JOG_DEADZONE_GAP s (a slow nudge stays smooth: the jog's own 0.08 s idle stop does not
+# close the dead zone again). A hand turning the wheel gets there within a few degrees (720 ticks per turn). Touched
+# (scratch) ticks pass at once. 0 turns it off.
 JOG_DEADZONE = max(0, int(os.environ.get('RX3_JOG_DEADZONE', '5')))
 JOG_DEADZONE_GAP = 0.2
-jog_held = {1: 0, 2: 0}; jog_held_t = {1: 0.0, 2: 0.0}
+jog_held = {1: 0, 2: 0}; jog_held_t = {1: 0.0, 2: 0.0}; jog_open = {1: False, 2: False}
 
 # Track the FLX4 physical LOOP IN button state.
 physical_loop_in = {1: False, 2: False}
@@ -342,12 +345,14 @@ def cc(status, c, v):
         if c in SEARCH_JOG_CC: search_tick(deck, v - 64); return
         if c in JOG_CC:
             delta = v - 64                  # the controller sends 64 +/- ticks
-            if JOG_DEADZONE and JOG_CC[c] == 'bend' and not jog_active[deck]:
+            if JOG_DEADZONE and JOG_CC[c] == 'bend':
                 now = time.time()
-                if now - jog_held_t[deck] > JOG_DEADZONE_GAP: jog_held[deck] = 0
-                jog_held[deck] += delta; jog_held_t[deck] = now
-                if abs(jog_held[deck]) < JOG_DEADZONE: return
-                delta = jog_held[deck]; jog_held[deck] = 0
+                if now - jog_held_t[deck] > JOG_DEADZONE_GAP: jog_held[deck] = 0; jog_open[deck] = False   # rested
+                jog_held_t[deck] = now
+                if not jog_open[deck]:
+                    jog_held[deck] += delta
+                    if abs(jog_held[deck]) < JOG_DEADZONE: return
+                    delta = jog_held[deck]; jog_held[deck] = 0; jog_open[deck] = True
             jog_pos[deck] = (jog_pos[deck] + round(delta * JOG_PULSES_PER_TICK * jog_scale)) & 0xFFFF
             if ctl_id == 'flx4' and not jog_active[deck]:
                 send(LEAVE_CUE_STANDBY, 0, deck)

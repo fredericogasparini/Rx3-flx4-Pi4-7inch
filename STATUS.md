@@ -37,6 +37,8 @@ There are two levels of testing here:
 - SEARCH ignores accents (NINO finds NIÑO).
 - Labels in Liberation Sans, sized like the firmware's own.
 - Jog dead zone: lifting or shaking the FLX4 no longer nudges the decks; scratch and pitch bend still respond.
+  The fix that keeps a slow pitch-bend nudge smooth (the zone stays open until the wheel rests) is checked only in a
+  simulation of the tick timing so far, not with the controller.
 - The TEMPO fader moves in whole BPM.
 - The status badge in the side column (shown with `RX3_STATUS_TEST`; the real temperature, throttling and
   under-voltage readings need a Pi).

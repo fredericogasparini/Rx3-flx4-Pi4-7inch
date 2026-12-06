@@ -51,8 +51,11 @@ struct label{char s[24];int cap,w,h,top;unsigned char *a;};
 static struct label labels[48];static int nlabels,label_next;
 static double cap_em=0.72;   /* capital height / em of the face (set from its OS/2 table) */
 static const struct label *label_get(const char *s,int cap){
- for(int i=0;i<nlabels;i++)if(labels[i].cap==cap&&!strcmp(labels[i].s,s))return &labels[i];
- struct label *l;if(nlabels<(int)(sizeof labels/sizeof *labels))l=&labels[nlabels++];else{l=&labels[label_next];label_next=(label_next+1)%nlabels;free(l->a);}
+ static struct label uncached;   /* a label too long for the key: rendered every time, never matched */
+ struct label *l;
+ if(strlen(s)>=sizeof l->s){l=&uncached;free(l->a);}
+ else{for(int i=0;i<nlabels;i++)if(labels[i].cap==cap&&!strcmp(labels[i].s,s))return &labels[i];
+  if(nlabels<(int)(sizeof labels/sizeof *labels))l=&labels[nlabels++];else{l=&labels[label_next];label_next=(label_next+1)%nlabels;free(l->a);}}
  memset(l,0,sizeof *l);snprintf(l->s,sizeof l->s,"%s",s);l->cap=cap;
  FT_Set_Char_Size(face,0,(FT_F26Dot6)(cap/cap_em*64+0.5),72,72);
  int track=cap<=10?32:0;   /* 26.6: half a pixel between letters at the small sizes, as the firmware's */
