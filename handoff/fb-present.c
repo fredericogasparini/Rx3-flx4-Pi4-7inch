@@ -259,17 +259,43 @@ static void fw_hold(int x,int y,int w,int h,int pct,const char *text,int size){
  fw_button(x,y,w,h,UI_DOWN,1);if(pct>0)fw_box(x+1,y+1,(w-2)*(pct>100?100:pct)/100,h-2,UI_BLUE);
  fw_text(x+w/2,y+h/2,text,size,0xffffff);}
 static int ui_scr=-1,ui_slot;static unsigned ui_last=~0u;
+static int band_dirty(int y,int h){for(int k=y;k<y+h;k++)if(rowdirty[k])return 1;return 0;}
+/* COLOR FX in the deck boxes (deck screen): the chosen effect, on the "Bars" row of DECK 1 and DECK 2, blue while it
+   is on. controller-bridge.py writes "<NAME> <on>" to <chroot>/tmp/rx3-cfx; read at most every 100 ms. */
+#define CFX_ROW_X 11
+#define CFX_ROW_W 168
+#define CFX_ROW_H 42
+static const int cfx_row_y[2]={174,395};
+static char cfx_name[16];static int cfx_on=-1;static long cfx_next;
+static int cfx_poll(void){
+ long t=now_us();if(t<cfx_next)return 0;cfx_next=t+100000;
+ char n[16]={0};int on=0;FILE *f=fopen(RX3_ROOT_PATH "/tmp/rx3-cfx","r");
+ if(f){if(fscanf(f,"%15s %d",n,&on)!=2)n[0]=0;fclose(f);}
+ if(!strcmp(n,cfx_name)&&on==cfx_on)return 0;
+ snprintf(cfx_name,sizeof cfx_name,"%s",n);cfx_on=on;return 1;}
+/* Only where the firmware drew the deck box: its row separators (49,48,49) just above and below the row. */
+static int cfx_row_here(int y){const unsigned char *fb=(const unsigned char*)prev;
+ return ui_grey(ui_px(fb,100,y-2),49,4)&&ui_grey(ui_px(fb,100,y+CFX_ROW_H),49,4);}
+static void cfx_mark(void){for(int d=0;d<2;d++)for(int y=cfx_row_y[d]-2;y<=cfx_row_y[d]+CFX_ROW_H;y++)rowdirty[y]=1;}
+static void cfx_draw(void){
+ if(ui_scr!=SCR_DECK||!cfx_name[0])return;
+ for(int d=0;d<2;d++){int y=cfx_row_y[d];if(!band_dirty(y,CFX_ROW_H)||!cfx_row_here(y))continue;
+  fw_box(CFX_ROW_X,y,CFX_ROW_W,CFX_ROW_H,0x181818);
+  fw_text(CFX_ROW_X+25,y+CFX_ROW_H/2,"CFX",14,0x9a9a9a);
+  int bx=62,bw=CFX_ROW_X+CFX_ROW_W-bx;fw_box(bx,y+3,bw,CFX_ROW_H-6,cfx_on?UI_BLUE:0x000000);
+  fw_text(bx+bw/2,y+CFX_ROW_H/2,cfx_name,24,0xffffff);}
+}
 /* Bands of firmware rows the UI can cover, for redraws when it changes. */
 static void ui_mark(void){
  for(int y=0;y<UI_BAR_Y+UI_BAR_H+2;y++)rowdirty[y]=1;
  for(int y=UI_COL_Y;y<UI_COL_Y+UI_NAV*UI_COL_STEP;y++)rowdirty[y]=1;
  int x,yy,w,h;ui_eject_rect(&x,&yy,&w,&h);for(int y=yy;y<yy+h;y++)rowdirty[y]=1;
 }
-static int band_dirty(int y,int h){for(int k=y;k<y+h;k++)if(rowdirty[k])return 1;return 0;}
 static void ui_frame(int took,int all,const struct ui_state *st){
  if(took){ui_scr=rx3_screen((const unsigned char*)prev);ui_slot=ui_scr==SCR_SOURCE?ui_row_slot(ui_source_row((const unsigned char*)prev)):0;}
  unsigned sig=(unsigned)ui_scr|(unsigned)ui_slot<<4|(st->pressed&0xff)<<8|(st->shutdown_progress&0x7f)<<16|((unsigned)(st->ui_nav+1)&15)<<24;
- if(sig!=ui_last||all){ui_mark();ui_last=sig;}
+ if(sig!=ui_last||all){ui_mark();cfx_mark();ui_last=sig;}
+ if(cfx_poll())cfx_mark();
  for(int y=0;y<FW_H;y++)if(rowdirty[y])memcpy(comp+(size_t)y*FW_W,prev+(size_t)y*FW_W,FW_W*4);
  int active=ui_nav_active(ui_scr,st->ui_nav),x,y,w,h;
  for(int i=0;i<UI_NAV&&!L.nw;i++){if(!ui_nav_rect(ui_scr,i,&x,&y,&w,&h)||!band_dirty(y,h))continue;
@@ -282,6 +308,7 @@ static void ui_frame(int took,int all,const struct ui_state *st){
  if(ui_scr==SCR_UTILITY){ui_power_rect(&x,&y,&w,&h);
   if(band_dirty(y,h)){if((st->pressed>>UI_POWER)&1)fw_hold(x,y,w,h,st->shutdown_progress,"POWER OFF",18);
    else{fw_button(x,y,w,h,UI_FILL,1);fw_text(x+w/2,y+h/2,"POWER OFF",18,UI_INK);}}}
+ cfx_draw();
 }
 /* Side column (pi-controls.h): drawn into the chrome at the panel's resolution, redrawn when the lit or pressed
    button changes. Returns 1 when it changed (the caller then refreshes the rows). */

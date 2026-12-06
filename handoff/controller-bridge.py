@@ -23,9 +23,9 @@ FIFO = ROOT + '/dev/rx3-control'
 K = dict(play=0x4101, cue=0x4102, shift=0x4103, vinyl=0x4104, temporange=0x4107, mastertempo=0x4108,
          tempo=0x4109, quantize=0x410b, loopin=0x410c, loopout=0x410d, reloop=0x410e, slip=0x4110,
          master=0x4111, sync=0x4112, hotcue=0x4113, autobeatloop=0x4114, beatjump=0x4116,
-         searchfwd=0x411f, searchrev=0x4120, rotary=0x420c, back=0x420d, trackfwd=0x4214, trackrev=0x4215,
+         searchfwd=0x411f, searchrev=0x4120, cuedelete=0x4124, cuememory=0x4125, rotary=0x420c, back=0x420d, trackfwd=0x4214, trackrev=0x4215,
          jog=0x4305, jogtouch=0x4306, load=0x4311, masterlv=0x4403, hpmix=0x4405, hplv=0x4406,
-         fxonoff=0x448d, fxtime=0x448e, fxdepth=0x448f, beatprev=0x4490, beatnext=0x4491, fxselect=0x448b, fxch=0x448c,
+         fxonoff=0x448d, tap=0x4492, fxtime=0x448e, fxdepth=0x448f, beatprev=0x4490, beatnext=0x4491, fxselect=0x448b, fxch=0x448c,
          callnext=0x4322, callprev=0x4323,
          trim=0x5019, eqh=0x501a, eqm=0x501b, eql=0x501c, fader=0x501e, hpcue=0x5020, color=0x509d,
          cfxfilter=0x50a6, cfxknob=0x50a7, cross=0x6017, browse=0x202, usb1=0x209, mastercue=0x4407)
@@ -38,6 +38,14 @@ def send(key, op, ch=0, value=0, analog=0.0, extra=0):
     try: os.write(fifo, struct.pack('<iiiifi', key, op, ch, value, analog, extra))
     except BlockingIOError: pass
 def press(key, ch, down): send(key, 0 if down else 2, ch)
+# The FLX4's SHIFT is passed on to the firmware (SHIFT + a deck key is often the RX3's own SHIFT function), so a
+# SHIFT combo that stands for an unshifted RX3 key lets the firmware's SHIFT go for the moment it is sent.
+shift_down = {1: False, 2: False}
+def unshifted(fn):
+    held = [d for d in (1, 2) if shift_down[d]]
+    for d in held: send(0x4103, 2, d)
+    fn()
+    for d in held: send(0x4103, 0, d)
 def analog(key, ch, v): send(key, 4, ch, 0, v)
 
 # ---- is the firmware showing its deck (play) screen? ----
@@ -68,7 +76,8 @@ DECK_NOTES = {0x0B: 'play', 0x0C: 'cue', 0x3F: 'shift', 0x10: 'loopin', 0x11: 'l
               0x4C: 'loopin', 0x4E: 'loopout', 0x50: 'reloop',   # SHIFT + LOOP IN/OUT/RELOOP: during a loop, LOOP IN or
               # LOOP OUT puts the RX3 in loop in/out adjust (turn the jog, press again to finish), as on the RX3 itself
               0x58: 'sync', 0x5C: 'master', 0x60: 'temporange', 0x54: 'hpcue', 0x36: 'jogtouch', 0x68: 'quantize',
-              0x40: 'searchfwd', 0x3D: 'searchfwd', 0x3E: 'searchrev', 0x51: 'callprev', 0x53: 'callnext'}
+              0x40: 'searchfwd', 0x51: 'callprev', 0x53: 'callnext',   # 1/2X, 2X = CUE/LOOP CALL << >>
+              0x3E: 'cuedelete', 0x3D: 'cuememory'}   # SHIFT + 1/2X, 2X = DELETE, MEMORY (SEARCH is on SHIFT + jog)
 # SHIFT+PLAY (censor) is added per controller at start-up: 0x0E on the FLX4, 0x47 on the DDJ-400.
 MIXER_NOTES = {0x46: ('load', 1), 0x47: ('load', 2), 0x41: ('rotary_press', 0), 0x42: ('back', 0)}
 DECK_CC_14 = {0x00: 'tempo'}                       # MSB 0x00 + LSB 0x20 (14-bit)
@@ -203,12 +212,20 @@ def note(status, n, vel):
             if not down: jog_stop(deck)     # the RX3 needs a zero jog report or Play stays blocked after a scratch
             press(K['jogtouch'], deck, down); return
         if name == 'hpcue': press(K['hpcue'], deck, down); return
+        if name == 'shift': shift_down[deck] = down
         if name: press(K[name], deck, down); return
     if ch in (4, 5):                        # BEAT FX section
         global beatfx_index
         if n == 0x47: press(K['fxonoff'], 0, down); return
         if n == 0x4A: press(K['beatprev'], 0, down); return
         if n == 0x4B: press(K['beatnext'], 0, down); return
+        # SHIFT + BEAT < / > arrive on both channels 4 and 5 at once: take channel 4 only.
+        if n == 0x6B:                       # SHIFT + BEAT > = TAP (tap the BPM the effect follows), without the SHIFT
+            if ch == 4: unshifted(lambda: press(K['tap'], 0, down))
+            return
+        if n == 0x66:                       # SHIFT + BEAT < = AUTO: SHIFT + TAP on the RX3's panel (SHIFT is already held)
+            if ch == 4: press(K['tap'], 0, down)
+            return
         # RX3 BEAT FX list (switch keys use operation 5 with the value): 0 DELAY 1 ECHO 2 PING PONG 3 SPIRAL 4 HELIX 5 REVERB
         # 6 FLANGER 7 PHASER 8 FILTER 9 TRANS 10 ROLL 11 SLIP ROLL 12 PITCH 13 VINYL BRAKE
         if n == 0x63 and down: beatfx_index = (beatfx_index + 1) % 14; send(K['fxselect'], 5, 0, beatfx_index, float(beatfx_index)); return
@@ -234,7 +251,8 @@ def note(status, n, vel):
     elif ch == 6:
         global cfx_index
         if n == 0x63: press(K['mastercue'], 0, down); return                               # MASTER CUE
-        if n == 0x00 and down: cfx_index = (cfx_index + 1) % len(CFX); select_cfx(); return  # SMART CFX: next colour FX
+        if n == 0x00 and down: cfx_toggle(); return                                          # SMART CFX: effect on / off
+        if n == 0x08 and down: cfx_index = (cfx_index + 1) % len(CFX); unshifted(select_cfx); return  # SHIFT + SMART CFX: next effect
         m = MIXER_NOTES.get(n)
         if m:
             key, deck = m
@@ -527,6 +545,8 @@ def led_loop():
         if not firmware_leds.read(): continue
         now = time.time()
         led_set(0x96, 0x63, firmware_leds.lit(MASTER_CUE_LED, 1, now=now))
+        led_set(0x96, 0x00, cfx_active())              # SMART CFX: held lit while a colour FX is on
+        cfx_publish()
         loops, fx, decks = firmware_leds.shared_lights(now=now); led_set(0x94, 0x47, fx); led_set(0x95, 0x47, fx)
         for d in (1, 2):
             show_pad_mode(d)
@@ -562,11 +582,34 @@ if not CTL.get('trial'):
 # 6 CRUSH. Keys: 0x50a6 filter, 0x50a4 noise, 0x50a3 sweep, 0x50a2 dub echo, 0x50a1 space, 0x50a5 crush (pressing the
 # active effect's key again switches it off). Start on FILTER; the SMART CFX button cycles from there.
 CFX = [0x50a6, 0x50a1, 0x50a2, 0x50a3, 0x50a4, 0x50a5]
+CFX_NAMES = ['FILTER', 'SPACE', 'DUB', 'SWEEP', 'NOISE', 'CRUSH']
+# The presenter shows the chosen effect and whether it is on in the deck boxes (fb-present.c), from this file.
+CFX_STATE = ROOT + '/tmp/rx3-cfx'
+cfx_shown = [None]
+def cfx_publish():
+    st = '%s %d\n' % (CFX_NAMES[cfx_index], 1 if cfx_active() else 0)
+    if st == cfx_shown[0]: return
+    try:
+        with open(CFX_STATE + '.new', 'w') as f: f.write(st)
+        os.replace(CFX_STATE + '.new', CFX_STATE); cfx_shown[0] = st
+    except OSError: pass
 cfx_index = 0
 def select_cfx():
     for ch in (1, 2):                       # effect type is per mixer channel; the key must carry the channel
         press(CFX[cfx_index], ch, True); time.sleep(0.05); press(CFX[cfx_index], ch, False)
 threading.Timer(2.0, select_cfx).start()
+# The firmware's own CFX button lights (ids 41-46, one per effect): 1 for the effects that can be
+# picked, 2 (blinking) for the one that is on. None blinking = colour FX off.
+def cfx_active():
+    if not firmware_leds.data: return False
+    for led_id in range(41, 47):
+        e = firmware_leds.entry(led_id, 1)
+        if e and e[0] and e[1] == 2: return True
+    return False
+def cfx_toggle():
+    # The active effect's key again switches it off; the chosen one's key switches it back on. Only the bridge picks
+    # the effect, so cfx_index is the one on.
+    select_cfx()
 beatfx_index = 0
 FXCH_MASTER = int(os.environ.get('RX3_FXCH_MASTER', '5'))
 FXCH_BOTH   = int(os.environ.get('RX3_FXCH_BOTH', str(FXCH_MASTER)))
