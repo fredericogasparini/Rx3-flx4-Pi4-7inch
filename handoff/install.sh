@@ -86,11 +86,14 @@ else
   bad "FreeType headers missing, rx3-fb-present will not build (apt package: libfreetype6-dev)"
   MISSING="$MISSING libfreetype6-dev pkg-config"
 fi
-if ls /usr/share/fonts/truetype/*/*.ttf >/dev/null 2>&1; then
-  ok "a TrueType font is installed"
+if ls /usr/share/fonts/truetype/liberation*/LiberationSans-Regular.ttf >/dev/null 2>&1; then
+  ok "Liberation Sans (labels in the firmware's style)"
+elif ls /usr/share/fonts/truetype/*/*.ttf >/dev/null 2>&1; then
+  warn "Liberation Sans missing: labels fall back to another font (apt package: fonts-liberation)"
+  MISSING="$MISSING fonts-liberation"
 else
-  bad "no TrueType font found, rx3-fb-present needs one to draw labels (apt package: fonts-dejavu-core)"
-  MISSING="$MISSING fonts-dejavu-core"
+  bad "no TrueType font found, rx3-fb-present needs one to draw labels (apt package: fonts-liberation)"
+  MISSING="$MISSING fonts-liberation"
 fi
 python3 -c "import PIL" 2>/dev/null && ok "python3 PIL" || { warn "python3-pil missing (screenshot helpers)"; MISSING="$MISSING python3-pil"; }
 python3 -c "import cryptography" 2>/dev/null && ok "python3 cryptography" || { warn "python3-cryptography missing (needed by recover-firmware.py)"; MISSING="$MISSING python3-cryptography"; }
@@ -233,7 +236,7 @@ if [ "${1:-}" = deps ]; then
   sudo apt update
   sudo apt install -y fuse-overlayfs uhubctl exfatprogs alsa-utils python3-pil python3-cryptography \
                       gcc build-essential gcc-arm-linux-gnueabi rsync p7zip-full \
-                      libfreetype6-dev libdrm-dev pkg-config fonts-dejavu-core gpiod || exit 1
+                      libfreetype6-dev libdrm-dev pkg-config fonts-liberation fonts-dejavu-core gpiod || exit 1
   echo "Done. Now run: ./install.sh doctor"
   exit 0
 fi

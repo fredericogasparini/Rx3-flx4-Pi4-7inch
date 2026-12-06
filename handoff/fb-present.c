@@ -26,6 +26,7 @@
 #include <time.h>
 #include <ft2build.h>
 #include FT_FREETYPE_H
+#include FT_TRUETYPE_TABLES_H
 #include <signal.h>
 #include "pi-controls.h"
 #include "fb-frame.h"
@@ -40,15 +41,39 @@ static unsigned char *fb_mem;static size_t fb_size;
    panel on the way out; async-signal-safe (no libc calls beyond the plain memory fill and _exit). */
 static void blank_and_exit(int sig){(void)sig;if(fb_mem&&fb_size)for(size_t i=0;i<fb_size;i++)fb_mem[i]=0;_exit(0);}
 static void box(int x,int y,int w,int h,uint32_t c){for(int yy=y;yy<y+h;yy++)for(int xx=x;xx<x+w;xx++)if(xx>=0&&xx<L.LW&&yy>=0&&yy<L.LH)chrome[yy*L.LW+xx]=c;}
-/* Text centred on (cx,cy) into any 32-bit image (stride and size in pixels). */
-static void text_into(uint32_t *dst,int stride,int dw,int dh,int cx,int cy,const char *s,int size,uint32_t c){
- FT_Set_Pixel_Sizes(face,0,size);int w=0;for(const char*p=s;*p;p++){FT_Load_Char(face,(unsigned char)*p,FT_LOAD_RENDER);w+=face->glyph->advance.x>>6;}
- int x=cx-w/2;for(const char*p=s;*p;p++){if(FT_Load_Char(face,(unsigned char)*p,FT_LOAD_RENDER))continue;FT_GlyphSlot g=face->glyph;
- for(unsigned y=0;y<g->bitmap.rows;y++)for(unsigned i=0;i<g->bitmap.width;i++){
- int px=x+g->bitmap_left+i,py=cy+size/3-g->bitmap_top+y;unsigned a=g->bitmap.buffer[y*g->bitmap.pitch+i];
- if(px<0||px>=dw||py<0||py>=dh||!a)continue;uint32_t old=dst[(size_t)py*stride+px],v=0;
- for(int k=0;k<3;k++){unsigned shift=k*8;v|=((((c>>shift)&255)*a+((old>>shift)&255)*(255-a))/255)<<shift;}dst[(size_t)py*stride+px]=v;
- }x+=g->advance.x>>6;}
+/* Labels in the style of the firmware's own. Its fixed labels (AUTO CUE, STATUS, USB1...) are images drawn in a
+   Helvetica-like face; measured on the deck screen they have capitals of 9-10 px (small labels), 13 (toggle buttons
+   such as STATUS / BEAT FX) and 16 (values such as USB1), regular weight, with letters a little apart at the small
+   sizes. Liberation Sans Regular matches them in shape, weight and width, so it is the first choice (DejaVu Sans is
+   the fallback); sizes are given as the capital height. Each label is rendered once into a coverage mask and kept:
+   the in-picture buttons are redrawn on every frame that touches their rows. */
+struct label{char s[24];int cap,w,h,top;unsigned char *a;};
+static struct label labels[48];static int nlabels,label_next;
+static double cap_em=0.72;   /* capital height / em of the face (set from its OS/2 table) */
+static const struct label *label_get(const char *s,int cap){
+ for(int i=0;i<nlabels;i++)if(labels[i].cap==cap&&!strcmp(labels[i].s,s))return &labels[i];
+ struct label *l;if(nlabels<(int)(sizeof labels/sizeof *labels))l=&labels[nlabels++];else{l=&labels[label_next];label_next=(label_next+1)%nlabels;free(l->a);}
+ memset(l,0,sizeof *l);snprintf(l->s,sizeof l->s,"%s",s);l->cap=cap;
+ FT_Set_Char_Size(face,0,(FT_F26Dot6)(cap/cap_em*64+0.5),72,72);
+ int track=cap<=10?32:0;   /* 26.6: half a pixel between letters at the small sizes, as the firmware's */
+ int minx=1<<30,maxx=-(1<<30),maxt=-(1<<30),minb=1<<30;long pen=0;
+ for(int pass=0;pass<2;pass++){pen=0;
+  for(const char *p=s;*p;p++){if(FT_Load_Char(face,(unsigned char)*p,FT_LOAD_RENDER|FT_LOAD_TARGET_LIGHT))continue;FT_GlyphSlot g=face->glyph;
+   int gx=(int)((pen+32)>>6)+g->bitmap_left,gt=g->bitmap_top,gw=g->bitmap.width,gh=g->bitmap.rows;
+   if(!pass){if(gw&&gh){if(gx<minx)minx=gx;if(gx+gw>maxx)maxx=gx+gw;if(gt>maxt)maxt=gt;if(gt-gh<minb)minb=gt-gh;}}
+   else for(int y=0;y<gh;y++)for(int i=0;i<gw;i++){unsigned char v=g->bitmap.buffer[y*g->bitmap.pitch+i];unsigned char *d=&l->a[(maxt-gt+y)*l->w+gx-minx+i];if(v>*d)*d=v;}
+   pen+=g->advance.x+track;}
+  if(!pass){if(maxx<=minx)return l;l->w=maxx-minx;l->h=maxt-minb;l->top=maxt;l->a=calloc((size_t)l->w*l->h,1);if(!l->a){l->w=0;return l;}}}
+ return l;
+}
+/* A label centred on (cx,cy), capitals `cap` px tall, into any 32-bit image (stride and size in pixels). */
+static void text_into(uint32_t *dst,int stride,int dw,int dh,int cx,int cy,const char *s,int cap,uint32_t c){
+ const struct label *l=label_get(s,cap);if(!l->a)return;
+ int x0=cx-l->w/2,y0=cy+(cap+1)/2-l->top;
+ for(int y=0;y<l->h;y++){int py=y0+y;if(py<0||py>=dh)continue;
+  for(int i=0;i<l->w;i++){int px=x0+i;unsigned a=l->a[y*l->w+i];if(px<0||px>=dw||!a)continue;
+   uint32_t old=dst[(size_t)py*stride+px],v=0;
+   for(int k=0;k<3;k++){unsigned shift=k*8;v|=((((c>>shift)&255)*a+((old>>shift)&255)*(255-a))/255)<<shift;}dst[(size_t)py*stride+px]=v;}}
 }
 static long now_us(void){struct timespec t;clock_gettime(CLOCK_MONOTONIC,&t);return t.tv_sec*1000000L+t.tv_nsec/1000;}
 /* Bilinear sampling tables: for each content column/row, the source coordinate and the 8-bit weight of the next one. */
@@ -223,11 +248,11 @@ static void icon_into(uint32_t *dst,int stride,int x,int y,int w,int h,int kind,
   if(k)dst[(size_t)(y+yy)*stride+x+xx]=mix(face,ink,k);}
 }
 static void fw_icon(int x,int y,int w,int h,int kind,uint32_t ink,uint32_t face){icon_into(comp,FW_W,x,y,w,h,kind,ink,face,h/40.0);}
-static void fw_text(int cx,int cy,const char *s,int size,uint32_t c){text_into(comp,FW_W,FW_W,FW_H,cx,cy,s,size,c);}
+static void fw_text(int cx,int cy,const char *s,int cap,uint32_t c){text_into(comp,FW_W,FW_W,FW_H,cx,cy,s,cap,c);}
 /* A held item's progress (EJECT, POWER OFF): blue from the left over the face, then the label again. */
-static void fw_hold(int x,int y,int w,int h,int pct,const char *text,int size){
+static void fw_hold(int x,int y,int w,int h,int pct,const char *text,int cap){
  fw_button(x,y,w,h,UI_DOWN,1);if(pct>0)fw_box(x+1,y+1,(w-2)*(pct>100?100:pct)/100,h-2,UI_BLUE);
- fw_text(x+w/2,y+h/2,text,size,0xffffff);}
+ fw_text(x+w/2,y+h/2,text,cap,0xffffff);}
 static int ui_scr=-1,ui_slot;static unsigned ui_last=~0u;
 static int band_dirty(int y,int h){for(int k=y;k<y+h;k++)if(rowdirty[k])return 1;return 0;}
 /* COLOR FX in the deck boxes (deck screen): the chosen effect, on the "Bars" row of DECK 1 and DECK 2, blue while it
@@ -262,15 +287,15 @@ static void db_draw(void){
  if(ui_scr!=SCR_DECK||!band_dirty(DB_Y,DB_H))return;
  for(int d=1;d<=2;d++){if(!deck_bar_here((const unsigned char*)prev,d))continue;
   for(int i=0;i<DB_N;i++){int x,y,w,h,on=(db_on>>((d-1)*DB_N+i))&1;deck_button_rect(d,i,&x,&y,&w,&h);
-   fw_button(x,y,w,h,on?UI_BLUE:UI_FILL,!on);fw_text(x+w/2,y+h/2,db_label[i],16,on?0xffffff:UI_INK);}}
+   fw_button(x,y,w,h,on?UI_BLUE:UI_FILL,!on);fw_text(x+w/2,y+h/2,db_label[i],13,on?0xffffff:UI_INK);}}
 }
 static void cfx_draw(void){
  if(ui_scr!=SCR_DECK||!cfx_name[0])return;
  for(int d=0;d<2;d++){int y=cfx_row_y[d];if(!band_dirty(y,CFX_ROW_H)||!cfx_row_here(y))continue;
   fw_box(CFX_ROW_X,y,CFX_ROW_W,CFX_ROW_H,0x181818);
-  fw_text(CFX_ROW_X+25,y+CFX_ROW_H/2,"CFX",14,0x9a9a9a);
+  fw_text(CFX_ROW_X+25,y+CFX_ROW_H/2,"CFX",10,0x9a9a9a);
   int bx=62,bw=CFX_ROW_X+CFX_ROW_W-bx;fw_box(bx,y+3,bw,CFX_ROW_H-6,cfx_on?UI_BLUE:0x000000);
-  fw_text(bx+bw/2,y+CFX_ROW_H/2,cfx_name,24,0xffffff);}
+  fw_text(bx+bw/2,y+CFX_ROW_H/2,cfx_name,16,0xffffff);}
 }
 /* Bands of firmware rows the UI can cover, for redraws when it changes. */
 static void ui_mark(void){
@@ -291,11 +316,11 @@ static void ui_frame(int took,int all,const struct ui_state *st){
   fw_button(x,y,w,h,face,!on);fw_icon(x,y,w,h,i,on?0xffffff:UI_INK,face);}
  if(ui_scr==SCR_SOURCE&&ui_slot){ui_eject_rect(&x,&y,&w,&h);
   if(band_dirty(y,h)){char t[16];snprintf(t,sizeof t,"EJECT USB%d",ui_slot);
-   if((st->pressed>>UI_EJECT)&1)fw_hold(x,y,w,h,st->hold_progress,t,22);
-   else{fw_button(x,y,w,h,UI_FILL,1);fw_text(x+w/2,y+h/2,t,22,UI_INK);}}}
+   if((st->pressed>>UI_EJECT)&1)fw_hold(x,y,w,h,st->hold_progress,t,15);
+   else{fw_button(x,y,w,h,UI_FILL,1);fw_text(x+w/2,y+h/2,t,15,UI_INK);}}}
  if(ui_scr==SCR_UTILITY){ui_power_rect(&x,&y,&w,&h);
-  if(band_dirty(y,h)){if((st->pressed>>UI_POWER)&1)fw_hold(x,y,w,h,st->hold_progress,"POWER OFF",18);
-   else{fw_button(x,y,w,h,UI_FILL,1);fw_text(x+w/2,y+h/2,"POWER OFF",18,UI_INK);}}}
+  if(band_dirty(y,h)){if((st->pressed>>UI_POWER)&1)fw_hold(x,y,w,h,st->hold_progress,"POWER OFF",13);
+   else{fw_button(x,y,w,h,UI_FILL,1);fw_text(x+w/2,y+h/2,"POWER OFF",13,UI_INK);}}}
  cfx_draw();
  db_draw();
 }
@@ -332,7 +357,7 @@ static void status_draw(void){
   case ST_POWER:strcpy(t1,"LOW");strcpy(t2,"POWER");break;
   case ST_THROTTLED:strcpy(t1,"CPU");strcpy(t2,"SLOW");break;
   default:strcpy(t1,"HOT");snprintf(t2,sizeof t2,"%dC",status_temp);}
- int size=h*3/10;if(size<9)size=9;
+ int size=h*22/100;if(size<7)size=7;   /* capital height */
  text_into(chrome,L.LW,L.LW,L.LH,x+w/2,y+h*3/10,t1,size,0xffffff);
  text_into(chrome,L.LW,L.LW,L.LH,x+w/2,y+h*7/10,t2,size,0xffffff);}
 /* Side column (pi-controls.h): drawn into the chrome at the panel's resolution, redrawn when the lit or pressed
@@ -554,12 +579,14 @@ int main(int argc,char**argv){
  struct ui_state *state=mmap(0,sizeof(*state),PROT_READ|PROT_WRITE,MAP_SHARED,sf,0);if(state==MAP_FAILED)return 1;
  if(state->magic!=UI_STATE_MAGIC)*state=(struct ui_state){UI_STATE_MAGIC,0,0,0,0,0,-1};
  prev=malloc(RX3_FB_BYTES);comp=malloc(RX3_FB_BYTES);outdirty=malloc(L.LH);if(!prev||!comp||!outdirty)return 1;
- static const char *fonts[]={"/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf","/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf",
+ static const char *fonts[]={"/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf","/usr/share/fonts/truetype/liberation2/LiberationSans-Regular.ttf","/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
   "/usr/share/fonts/truetype/freefont/FreeSans.ttf","/usr/share/fonts/truetype/piboto/Piboto-Regular.ttf","/usr/share/fonts/truetype/crosextra/Carlito-Regular.ttf",0};
  FT_Library ft;if(FT_Init_FreeType(&ft)){fprintf(stderr,"rx3-fb-present: cannot initialise FreeType\n");return 1;}
  const char *chosen=getenv("RX3_FONT");
  if(!chosen||FT_New_Face(ft,chosen,0,&face)){chosen=0;for(int i=0;fonts[i];i++)if(!FT_New_Face(ft,fonts[i],0,&face)){chosen=fonts[i];break;}}
- if(!chosen){fprintf(stderr,"rx3-fb-present: no usable font found. Install one with:\n  sudo apt install fonts-dejavu-core\nOr point RX3_FONT at a .ttf. Looked for:\n");for(int i=0;fonts[i];i++)fprintf(stderr,"  %s\n",fonts[i]);return 1;}
+ if(!chosen){fprintf(stderr,"rx3-fb-present: no usable font found. Install one with:\n  sudo apt install fonts-liberation\nOr point RX3_FONT at a .ttf. Looked for:\n");for(int i=0;fonts[i];i++)fprintf(stderr,"  %s\n",fonts[i]);return 1;}
+ {TT_OS2 *os2=FT_Get_Sfnt_Table(face,FT_SFNT_OS2);if(os2&&os2->version>=2&&os2->sCapHeight>0&&face->units_per_EM)cap_em=(double)os2->sCapHeight/face->units_per_EM;}
+ fprintf(stderr,"presenter: labels in %s\n",chosen);
  box(0,0,L.LW,L.LH,0x000000);unsigned drawn=~0u;
  sx0=malloc(sizeof(int)*L.cw);fx=malloc(sizeof(int)*L.cw);sy0=malloc(sizeof(int)*L.ch);fy=malloc(sizeof(int)*L.ch);
  for(int i=0;i<L.cw;i++){double u=(i+0.5)/L.sx-0.5;if(u<0)u=0;int u0=(int)u;if(u0>FW_W-2)u0=FW_W-2;sx0[i]=u0;fx[i]=(int)((u-u0)*256);if(fx[i]>255)fx[i]=255;if(nearest)fx[i]=fx[i]>=128?256:0;}

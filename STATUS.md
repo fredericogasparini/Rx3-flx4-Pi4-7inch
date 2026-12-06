@@ -35,6 +35,8 @@ There are two levels of testing here:
 - Level meters: hold the peak and light like rekordbox (compared side by side with the same track).
 - QUANTIZE on at start on both decks.
 - SEARCH ignores accents (NINO finds NIÑO).
+- Long deck titles scroll while the deck plays and stop before VINYL; labels in Liberation Sans sized like the
+  firmware's. No measurable CPU change in the emulator.
 - The TEMPO fader moves in whole BPM.
 - The status badge in the side column (shown with `RX3_STATUS_TEST`; the real temperature, throttling and
   under-voltage readings need a Pi).

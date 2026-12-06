@@ -129,6 +129,7 @@ The installer's display options go in `handoff/rx3-display.conf`, which override
 | `RX3_CPU_MAX_MHZ` | `2000` | The CPU clock limit while the player runs. `0` leaves the clock alone. |
 | `RX3_SEARCH_LATIN` | `1` | SEARCH ignores accents: NINO finds NIÑO. `0` keeps the firmware's own search. |
 | `RX3_TEMPO_WHOLE_BPM` | `1` | The tempo fader moves in whole BPM (124.0, 125.0, 126.0...). `0` keeps the firmware's fine steps. |
+| `RX3_TITLE_SCROLL` | `1` | Long deck titles scroll while the deck plays, stopping before VINYL. `0` leaves them cut off. |
 | `RX3_QUANTIZE` | `on` | QUANTIZE on both decks at start: `on` or `off`. |
 | `RX3_AUTO_RESTART` | `1` | Restarts the player if it stops or its audio stops. |
 | `RX3_LOGDIR` | `/run/rx3` | Where the `rx3-*.log` files go. The default is RAM, so the SD card is not written during a set and the logs are lost on a reboot; `~` keeps them on the card. |
@@ -225,7 +226,7 @@ Her [README](https://github.com/mikayla-fox/Rx3-flx4-Pi4-7inch#readme) has the f
   added the Pi 4 and the 7-inch DSI panel, the presenter's display work, the touch UI, the pad banks, the shared
   installer and the boot image.
 - [wilfredilagan/full-touch-ui-xdj-rx3](https://github.com/wilfredilagan/full-touch-ui-xdj-rx3) (MIT): the design of
-  the touch buttons (side column, VINYL / SLIP buttons, QUANTIZE).
+  the touch buttons (side column, VINYL / SLIP buttons, QUANTIZE), deck title scrolling, Liberation Sans for the labels.
 - The [Mixxx controller mapping contributors](https://github.com/mixxxdj/mixxx/tree/main/res/controllers): the
   mapping and initialisation references used by the bridge.
 - [mortalinstrument/xdj-rx3-pi4](https://github.com/mortalinstrument/xdj-rx3-pi4): the GRV6 and FLX6 profile

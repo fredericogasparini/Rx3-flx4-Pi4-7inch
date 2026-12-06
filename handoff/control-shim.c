@@ -303,9 +303,137 @@ static void install_tempo_whole(void){
  asm volatile("svc 0":"+r"(r0):"r"(r1),"r"(r2),"r"(r7):"memory");   /* cacheflush */
  const char m[]="RX3 tempo: the tempo fader moves in whole BPM\n";write(2,m,sizeof(m)-1);
 }
+/* Deck title scrolling (after wilfredilagan/full-touch-ui-xdj-rx3, MIT; rbp 1.19 and 1.20 differ in 3 bytes, so its
+   addresses hold here). The firmware draws each deck's title with a text object (deck 1 id 0x997, deck 2 0x9f0;
+   vtable 0x4c804c; words 6 / 7 = x1|y1<<16, x2|y2<<16 relative to the deck info window at x 10 / 650; word 13 = the
+   UTF-16 text) and cuts long titles off. Here, while the deck is playing, a long title slides left until its end
+   sits just before the presenter's VINYL button, pauses, and slides back: this thread moves the object's x1 and asks
+   the firmware to redraw the title's group (id + 2: background, text, note icon), so the firmware draws the text in
+   its own font. x2 is moved left to clip before VINYL. The text then runs under the note icon (x 106-144 of the
+   title row): rx3_title_frame(), at the end of every frame, puts back a copy of that strip taken while the title was
+   at rest, and the DECK box group is redrawn over text that slid that far. Only while the deck plays, so a paused
+   screen keeps the shim's idle pacing (a moving title changes more than BUSY_ROWS rows). RX3_TITLE_SCROLL=0 turns it
+   off. Every object is checked (vtable, id, rect) before it is touched; anything unexpected stops the scroll. */
+#define TS_VFT 0x004c804cu
+#define TS_X1 135                      /* the firmware's x1 / x2 (relative to the window) */
+#define TS_X2 599
+#define TS_X2_NEW 450                  /* abs 460 / 1100: VINYL starts at 464 / 1104 (pi-controls.h DB_*) */
+#define TS_ENDPAD 4                    /* the text's end stops this far before x2 */
+#define TS_ROW_Y 585                   /* title row, y 585-633 */
+#define TS_ROW_H 49
+#define TS_PATCH_X 96                  /* relative: the note icon strip, abs x 106-144 */
+#define TS_PATCH_W 39
+#define TS_STEP 2                      /* px per tick */
+#define TS_TICK_MS 40
+#define TS_PAUSE_MS 2000
+#define UI_BROWSE_MODE (*(volatile int *)0x0326f8b8)   /* uiBrowse: 1 deck screen, 2 countdown panel, 5 INFO */
+#define WS_BROWSER_VFT 0x004c8290u
+static void *(*const ts_get_mgr)(void)=(void*)0x001d0a30;          /* Get_NS_ComponentManager */
+static uint32_t *(*const ts_active)(void*)=(void*)0x001cc510;      /* NS_ComponentManager_GetActiveWinscape */
+static uint32_t *(*const ts_get_obj)(void*,int)=(void*)0x0018dae8; /* ui_com_draw_GetObjectByID */
+static void (*const ts_refresh_obj)(void*,int)=(void*)0x0018e1a0;  /* ui_com_draw_RefreshObject */
+static int (*const ts_str_width)(int,const uint16_t*,int)=(void*)0x0018e640;   /* ui_com_draw_GetStrWidthHelper */
+static int (*const ts_is_playing)(void*,int)=(void*)0x00045984;    /* DjEngineIF::isPlaying (uses the global engine) */
+static const int ts_id[2]={0x997,0x9f0},ts_win_x[2]={10,650},ts_deckbox[2]={0x9af,0xa08};
+enum {TS_IDLE,TS_LEFT,TS_PAUSE_END,TS_RIGHT};
+static struct {volatile int offset,state,width,need_measure,patch_ok;const uint16_t *volatile str;volatile long long t;uint32_t hash;
+ unsigned char patch[TS_PATCH_W*TS_ROW_H*4];} ts[2];
+static volatile int ts_on;
+static long long ts_ms(void){return rx3_now_us()/1000;}
+static int ts_deck_screen(void){int m=UI_BROWSE_MODE;return m==1||m==2||m==5;}
+static uint32_t *ts_object(int d){
+ void *mgr=ts_get_mgr();uint32_t *ws=mgr?ts_active(mgr):0;
+ if(!ws||ws[0]!=WS_BROWSER_VFT)return 0;
+ uint32_t *o=ts_get_obj(0,ts_id[d]);
+ return o&&o[0]==TS_VFT&&(o[1]>>16)==(uint32_t)ts_id[d]?o:0;
+}
+static void ts_set_x1(uint32_t *o,int x1){o[6]=(o[6]&0xffff0000u)|((uint32_t)x1&0xffff);}
+static void ts_refresh(int d){
+ uint32_t *g=ts_get_obj(0,ts_id[d]+2);ts_refresh_obj(0,g&&(g[1]&0xffff)==14?ts_id[d]+2:ts_id[d]);
+ if(ts[d].offset>TS_X1-TS_PATCH_X-4){uint32_t *b=ts_get_obj(0,ts_deckbox[d]);if(b&&(b[1]&0xffff)==14)ts_refresh_obj(0,ts_deckbox[d]);}
+}
+static int ts_playing(int d){return *(void *volatile *)0x011497d0&&ts_is_playing(0,d);}
+static void *title_thread(void *unused){
+ while(!UI_BROWSE_MODE)usleep(200000);
+ long long mode_t=ts_ms();int last=-1;
+ for(;;){
+  usleep(TS_TICK_MS*1000);
+  int mode=UI_BROWSE_MODE;long long now=ts_ms();if(mode!=last){last=mode;mode_t=now;}
+  int ok=ts_deck_screen()&&now-mode_t>800;   /* not while screens switch */
+  for(int d=0;d<2;d++){
+   uint32_t *o=ts_object(d);
+   if(!ok||!o){   /* off the deck screen: the title back at rest, measured again when it returns */
+    if(o&&ts[d].offset){ts_set_x1(o,TS_X1);if(ts_deck_screen())ts_refresh(d);}
+    ts[d].offset=0;ts[d].state=TS_IDLE;ts[d].t=now;ts[d].hash=0;continue;}
+   int x1=(int16_t)(o[6]&0xffff),x2=o[7]&0xffff;
+   if(x1!=TS_X1-ts[d].offset||(x2!=TS_X2&&x2!=TS_X2_NEW)){   /* not what we left there: stop */
+    if(ts[d].offset||ts[d].state!=TS_IDLE){char m[96];int k=0;const char *t="RX3 title: unexpected title rect x1 ";while(*t)m[k++]=*t++;
+     put_dec(m,&k,(unsigned)(x1&0xffff),0);m[k++]=' ';put_dec(m,&k,(unsigned)x2,0);t=", scroll stopped\n";while(*t)m[k++]=*t++;write(2,m,k);}
+    ts[d].offset=0;ts[d].state=TS_IDLE;if(x1!=TS_X1)continue;}
+   if(x2!=TS_X2_NEW){o[7]=(o[7]&0xffff0000u)|TS_X2_NEW;ts_refresh(d);}   /* clip before VINYL */
+   uint32_t h=2166136261u;const uint16_t *w=(const uint16_t*)(uintptr_t)o[13];
+   for(int i=0;w&&i<256&&w[i];i++)h=(h^w[i])*16777619u;
+   if(h!=ts[d].hash){   /* a new title: back at rest, measured by the next frame (rx3_title_frame) */
+    ts[d].hash=h;if(ts[d].offset){ts[d].offset=0;ts_set_x1(o,TS_X1);ts_refresh(d);}
+    ts[d].state=TS_IDLE;ts[d].t=now;ts[d].width=0;ts[d].patch_ok=0;ts[d].str=w;ts[d].need_measure=w&&w[0];continue;}
+   int prev=ts[d].offset,stop=ts[d].width-(TS_X2_NEW-TS_X1)+TS_ENDPAD,playing=ts_playing(d);
+   switch(ts[d].state){
+    case TS_IDLE:
+     if(ts[d].need_measure&&now-ts[d].t>400&&(now/TS_TICK_MS)%12==0)ts_refresh(d);   /* a frame for the measure */
+     if(playing&&stop>0&&ts[d].patch_ok&&!ts[d].need_measure&&now-ts[d].t>TS_PAUSE_MS)ts[d].state=TS_LEFT;
+     break;
+    case TS_LEFT:
+     if(!playing){ts[d].state=TS_RIGHT;break;}
+     ts[d].offset+=TS_STEP;if(ts[d].offset>=stop){ts[d].offset=stop;ts[d].state=TS_PAUSE_END;ts[d].t=now;}
+     break;
+    case TS_PAUSE_END:
+     if(!playing||now-ts[d].t>TS_PAUSE_MS)ts[d].state=TS_RIGHT;
+     break;
+    case TS_RIGHT:
+     ts[d].offset-=TS_STEP;if(ts[d].offset<=0){ts[d].offset=0;ts[d].state=TS_IDLE;ts[d].t=now;}
+     break;
+   }
+   if(ts[d].offset!=prev){ts_set_x1(o,TS_X1-ts[d].offset);ts_refresh(d);}
+  }
+ }
+ return 0;
+}
+/* Called by fbshim.c at the end of every frame, in the firmware's drawing thread, on the picture it just drew (bpp 16
+   or 32): measures a new title with the firmware's own text measure (font 0, as its title scroll timer uses), keeps
+   the note icon strip while the title is at rest, and puts it back over the text while the title is moved. */
+void rx3_title_frame(unsigned char *fb,int bpp){
+ if(!ts_on||!ts_deck_screen())return;
+ int B=bpp/8;long long now=ts_ms();
+ for(int d=0;d<2;d++){
+  unsigned char *row0=fb+((size_t)TS_ROW_Y*1280+ts_win_x[d]+TS_PATCH_X)*B;
+  if(ts[d].state==TS_IDLE&&ts[d].offset==0){
+   if(now-ts[d].t<300)continue;   /* the title drawn at rest by now */
+   if(ts[d].need_measure){
+    int w=ts[d].str?ts_str_width(0,ts[d].str,0):0;
+    ts[d].width=w>50&&w<4000?w:0;   /* 0 or absurd: leave this title as the firmware draws it */
+    ts[d].need_measure=0;
+    char m[80];int k=0;const char *t="RX3 title: deck ";while(*t)m[k++]=*t++;m[k++]='1'+d;t=" title width ";while(*t)m[k++]=*t++;
+    put_dec(m,&k,(unsigned)w,0);t=ts[d].width>TS_X2_NEW-TS_X1-TS_ENDPAD?" px: scrolls while playing\n":" px: fits or unknown\n";while(*t)m[k++]=*t++;
+    write(2,m,k);}
+   for(int y=0;y<TS_ROW_H;y++)memcpy(ts[d].patch+y*TS_PATCH_W*B,row0+(size_t)y*1280*B,TS_PATCH_W*B);
+   ts[d].patch_ok=1;
+  }
+  else if(ts[d].patch_ok)for(int y=0;y<TS_ROW_H;y++)memcpy(row0+(size_t)y*1280*B,ts[d].patch+y*TS_PATCH_W*B,TS_PATCH_W*B);
+ }
+}
+static void start_title_scroll(void){
+ const char *e=getenv("RX3_TITLE_SCROLL");if(e&&*e=='0')return;
+ static const struct {unsigned addr,word;} guard[]={{0x18dae8,0xe2503000},{0x18e1a0,0xe92d4070},{0x18e640,0xe92d41f0},
+  {0x1d0a30,0xe92d4010},{0x1cc510,0xe5900020},{0x45984,0xe92d40f8},{0x4c804c,0x00279fd0}};
+ for(unsigned i=0;i<sizeof guard/sizeof *guard;i++)if(*(const unsigned*)(uintptr_t)guard[i].addr!=guard[i].word){
+  const char m[]="RX3 title: not the player this was written for; titles do not scroll\n";write(2,m,sizeof(m)-1);return;}
+ ts_on=1;unsigned long t;pthread_create(&t,0,title_thread,0);
+ const char m[]="RX3 title: long deck titles scroll while the deck plays\n";write(2,m,sizeof(m)-1);
+}
 __attribute__((constructor))static void start_control(void){
  if(!program_invocation_short_name||strcmp(program_invocation_short_name,"rbp-pi"))return;
  install_search_fold();
  install_tempo_whole();
+ start_title_scroll();
  unsigned long thread;pthread_create(&thread,0,control_thread,0);
 }

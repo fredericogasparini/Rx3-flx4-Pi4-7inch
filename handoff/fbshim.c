@@ -76,6 +76,7 @@ static void pace_frame(int changed_rows){
  if(want&&pace_last&&t<pace_last+want){usleep((unsigned)(pace_last+want-t));t=now_us();}
  pace_last=t;
 }
+extern void rx3_title_frame(unsigned char*,int);
 static void frame_done(void){
  if(!fbmap){if(fbmap_tried)return;fbmap_tried=1;int fd=open("/dev/fb0",2);if(fd<0)return;
   long size=lseek(fd,0,2);void *m=size>=RX3_FB_FILE_BYTES?mmap(0,RX3_FB_FILE_BYTES,3,1,fd,0):(void*)-1;close(fd);
@@ -84,6 +85,7 @@ static void frame_done(void){
    if(a==(void*)-1){logtext("RX3 frames: no memory for the 16-bit shadow\n");return;}shadow16=a;}
   logdec("RX3 frames: firmware draws at bpp ",fw_depth());
   fbmap=m;}
+ rx3_title_frame(fbmap,fw_depth());   /* control-shim.c: the deck title scroll's touch-up of this frame */
  volatile unsigned *seq=(volatile unsigned*)(fbmap+RX3_FB_SEQ);unsigned *rowseq=(unsigned*)(fbmap+RX3_FB_ROWSEQ);
  long long t=now_us();
  unsigned cur=*seq,next=(cur|1)+1;int first=*(volatile unsigned*)(fbmap+RX3_FB_ROWS_MAGIC_OFF)!=RX3_FB_ROWS_MAGIC,n=0;
