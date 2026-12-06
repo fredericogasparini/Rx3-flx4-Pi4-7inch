@@ -126,6 +126,13 @@ after that. Unless a change says otherwise, it has been tested only in the PC em
 - It is installed only when the function's first two instructions are the v1.19 ones. `RX3_SEARCH_LATIN=0` turns it
   off. Checked under qemu-arm against the original for every UTF-16 unit, and in the emulator with a real library.
 
+## Idle screens at 10 fps
+
+- `RX3_FW_IDLE_FPS` now defaults to 10 (upstream: 20). Once a screen has been static for 10 frames (no frame changing
+  24 rows or more), the shim holds each frame to 100 ms; the first busy frame (a playing waveform, a scrolling list)
+  returns to the firmware's own rate, so playback is unaffected. A small change on a static screen, such as a
+  blinking light, now waits up to 100 ms instead of 50.
+
 ## Still to check on a Pi
 
 - The 1024x600 HDMI panel: EDID, `RX3_DISPLAY=hdmi` and the USB touch axes.

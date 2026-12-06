@@ -61,11 +61,11 @@ static int row_differs16(const unsigned *a,const unsigned *b){return bytes_diffe
 /* Frame pacing. The firmware draws its whole screen ~54 times a second whether or not anything changed; that drawing
    is most of the player's CPU and heat. A frame is "busy" when it changes at least BUSY_ROWS rows (a playing
    waveform, a scrolling list); a blinking light or a ticking counter is not. After 10 frames without a busy one, hold
-   each further frame here until 1/RX3_FW_IDLE_FPS has passed (default 20); the first busy frame returns to the
+   each further frame here until 1/RX3_FW_IDLE_FPS has passed (default 10); the first busy frame returns to the
    firmware's own rate. Playback on the deck screen is always busy, so it is unaffected. RX3_FW_FPS caps every frame
    (default: no cap). */
 #define BUSY_ROWS 24
-static long long pace_last;static unsigned idle_run,idle_us=50000,cap_us,idle_frames=10;static int pace_init;
+static long long pace_last;static unsigned idle_run,idle_us=100000,cap_us,idle_frames=10;static int pace_init;
 static void pace_frame(int changed_rows){
  if(!pace_init){pace_init=1;const char *e;
   if((e=getenv("RX3_FW_IDLE_FPS"))&&*e){int f=atoi(e);idle_us=f>0?1000000/f:0;}

@@ -123,7 +123,7 @@ Knobs for `rx3.conf`, on top of `RX3_FB` / `RX3_ROTATE` (the [README](README.md#
 | `RX3_FILTER=area-sharp` | Exact area average with a little sharpening: the sharpest. `area` without the sharpening, `nearest` the cheapest. Default bilinear |
 | `RX3_FPS=30` | Timer rate when the display driver has no vertical-blank wait (otherwise the panel's rate is used) |
 | `RX3_CPU_MAX_MHZ=2000` | CPU clock cap while the player runs (default 2000; `0` = no cap). Lower clock, lower voltage, less heat |
-| `RX3_FW_IDLE_FPS=20` | Redraw rate when the screen is static (default 20; `0` = always full rate) |
+| `RX3_FW_IDLE_FPS=10` | Redraw rate when the screen is static (default 10 in this fork, 20 upstream; `0` = always full rate) |
 | `RX3_FW_FPS=30` | Cap the firmware's drawing at all times (default: none). Cooler, but the waveform scrolls less smoothly |
 | `RX3_QUANTIZE=on` | Quantize on both decks after the sticks attach: `on` (default in this fork), `off`, or anything else to leave it to the stick's MY SETTINGS |
 | `RX3_AUTO_RESTART=1` | Restart the player if it exits or its audio stops (default `1`; `0` to leave it) |

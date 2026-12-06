@@ -98,6 +98,7 @@ There are two levels of testing here:
 - SHIFT + jog is SEARCH (upstream: fast search ×10); SHIFT + 1/2X / 2X are DELETE / MEMORY (upstream: search).
 - The level meters use the fork's peak hold and LED thresholds.
 - The firmware draws at 16 bpp, its stock depth (upstream: 32). `RX3_FW_BPP=32` restores it.
+- Static screens redraw at 10 fps (`RX3_FW_IDLE_FPS`; upstream: 20).
 
 ## Still to check on a Pi
 

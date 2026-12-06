@@ -123,7 +123,7 @@ The installer's display options go in `handoff/rx3-display.conf`, which override
 | `RX3_FILTER` | bilinear | The scaling filter: `area-sharp` (the sharpest), `area`, `nearest` (the cheapest) or bilinear. |
 | `RX3_FPS` | `60` | The presenter's frame rate when the display has no vertical-blank wait. |
 | `RX3_FW_BPP` | `16` | The firmware's drawing depth, set when the chroot is built (rerun `build-rootfs.sh` after changing it): `16`, the player's own format, or `32`, as upstream. |
-| `RX3_FW_FPS`, `RX3_FW_IDLE_FPS` | none, `20` | Frame-rate caps for the firmware's own drawing, while playing and while idle. |
+| `RX3_FW_FPS`, `RX3_FW_IDLE_FPS` | none, `10` | Frame-rate caps for the firmware's own drawing, while playing and while idle. |
 | `RX3_TOUCH_DEVICE` | `auto` | The touch input device. |
 | `RX3_TOUCH_SWAP_XY`, `RX3_TOUCH_INVERT_X`, `RX3_TOUCH_INVERT_Y` | off | Touch calibration (`1` turns one on). |
 | `RX3_CPU_MAX_MHZ` | `2000` | The CPU clock limit while the player runs. `0` leaves the clock alone. |

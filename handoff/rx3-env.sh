@@ -91,7 +91,7 @@ RX3_FILTER="${RX3_FILTER:-}"          # "nearest" to trade picture quality for C
 # RX3_FW_IDLE_FPS instead (0 = never slow down); RX3_FW_FPS caps every frame (empty = the firmware's own rate).
 # RX3_CPU_MAX_MHZ caps the CPU clock while the player runs (lower clock, lower voltage: a Pi 5 playing a deck draws
 # about a fifth less core power at 2000 than at 2400); 0 leaves the clock alone.
-RX3_FW_IDLE_FPS="${RX3_FW_IDLE_FPS:-20}"
+RX3_FW_IDLE_FPS="${RX3_FW_IDLE_FPS:-10}"
 RX3_FW_FPS="${RX3_FW_FPS:-}"
 RX3_CPU_MAX_MHZ="${RX3_CPU_MAX_MHZ:-2000}"
 # The firmware's drawing depth, fixed when the chroot is built (build-rootfs.sh; rebuild after changing it): 16, the
