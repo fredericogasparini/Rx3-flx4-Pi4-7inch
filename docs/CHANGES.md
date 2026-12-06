@@ -133,6 +133,12 @@ after that. Unless a change says otherwise, it has been tested only in the PC em
   returns to the firmware's own rate, so playback is unaffected. A small change on a static screen, such as a
   blinking light, now waits up to 100 ms instead of 50.
 
+## Guide for contributors and agents
+
+- `AGENTS.md` (read by Claude Code through `CLAUDE.md`): the rules (no Pioneer material in git, never flash), the
+  layout, recovering and unpacking the firmware, how to change the player (static patches and runtime hooks),
+  the PC emulator and the checks before a commit.
+
 ## Still to check on a Pi
 
 - The 1024x600 HDMI panel: EDID, `RX3_DISPLAY=hdmi` and the USB touch axes.
