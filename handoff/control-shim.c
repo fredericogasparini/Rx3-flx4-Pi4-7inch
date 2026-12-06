@@ -115,12 +115,18 @@ static void watch_audio(void){
  if(!now_stalled&&stalled){const char m[]="RX3 audio: the firmware's audio thread is writing again\n";write(2,m,sizeof(m)-1);}
  stalled=now_stalled;
 }
+static void put_dec(char *m,int *k,unsigned v,int hex){char d[12];int q=0;do{d[q++]="0123456789abcdef"[v%(hex?16:10)];v/=hex?16:10;}while(v);while(q)m[(*k)++]=d[--q];}
 static void *led_thread(void *unused){
- const unsigned char *mgr=0;
- for(int tries=0;!mgr;tries++){sleep(2);mgr=find_led_manager();if(tries==30&&!mgr){char m[96];int k=0;const char *t="RX3 LEDs: LedManager not found (maps ";while(*t)m[k++]=*t++;
+ const unsigned char *mgr=0;int tries;
+ for(tries=0;!mgr;tries++){sleep(2);mgr=find_led_manager();if(tries==30&&!mgr){char m[96];int k=0;const char *t="RX3 LEDs: LedManager not found (maps ";while(*t)m[k++]=*t++;
    unsigned v[3]={nregions,scanned,hits};for(int j=0;j<3;j++){char d[12];int q=0;unsigned x=v[j];do{d[q++]='0'+x%10;x/=10;}while(x);while(q)m[k++]=d[--q];m[k++]=j<2?'/':')';}
    m[k++]='\n';write(2,m,k);return 0;}}
- const char m[]="RX3 LEDs: publishing the panel LEDs to /tmp/rx3-leds\n";write(2,m,sizeof(m)-1);
+ {/* Which LedManager, after how many scans: a wrong pick (a stale copy on the heap) would show as a table that never
+     changes, so the address and the counts are worth having in the log. */
+  char m[160];int k=0;const char *t="RX3 LEDs: publishing the panel LEDs to /tmp/rx3-leds (LedManager 0x";while(*t)m[k++]=*t++;
+  put_dec(m,&k,(unsigned)(uintptr_t)mgr,1);t=", scan ";while(*t)m[k++]=*t++;put_dec(m,&k,tries,0);
+  t=", maps ";while(*t)m[k++]=*t++;put_dec(m,&k,nregions,0);m[k++]='/';put_dec(m,&k,scanned,0);m[k++]='/';put_dec(m,&k,hits,0);
+  m[k++]=')';m[k++]='\n';write(2,m,k);}
  int fd=open("/tmp/rx3-leds",O_WRONLY|O_CREAT|O_TRUNC,0644);if(fd<0)return 0;
  static unsigned char a[16+LED_IDS*2*8+8],b[sizeof(a)],last[sizeof(a)];unsigned seq=0;
  a[0]='R';a[1]='X';a[2]='L';a[3]='1';a[8]=LED_IDS;

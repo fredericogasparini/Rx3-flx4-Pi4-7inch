@@ -75,6 +75,10 @@ after that. Unless a change says otherwise, it has been tested only in the PC em
 - `pc/run.sh` rewrites the chroot's `/dev/gpiodrv` (4096 bytes of 0x01) on every run, as `mount-rx3.sh` does on the
   Pi. The firmware writes zeros into it, and a zero left on pin 126 (USB over-current) hangs start-up (found by
   chaparro2001/Rx3-flx4).
+- `pc/run.sh` empties the chroot's `/tmp` on every run, like the Pi's fresh tmpfs: the last run's LED table, bridge
+  state and the firmware's own FIFOs and locks were read by the next run until replaced. It keeps the previous
+  run's logs in `run.prev/` and refuses to start while another emulated player is still running.
+- The player log names the LedManager the control shim found and after how many scans.
 - `pc/Dockerfile` builds the image with the ARM cross compiler and qemu. `pc/build-hostbin.sh` builds the host
   helpers. `pc/test-layout.c` checks the layout and the touch mapping.
 

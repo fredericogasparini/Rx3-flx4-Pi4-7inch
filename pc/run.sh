@@ -75,8 +75,11 @@ if [ "$USB_AUTO" = 1 ]; then
 fi
 [ -n "$USB" ] && echo "rx3-pc: USB1 = $USB (read-only)" || echo "rx3-pc: no USB stick"
 
-# The panel the presenter draws on, and the touch FIFO the mouse feeds.
-rm -rf "$RUN"; mkdir -p "$RUN"
+# One player at a time: a second one would share this chroot's FIFOs, LED table and controller with the first.
+pgrep -f '^/usr/bin/qemu-arm /root/pdj/rbp-pi' >/dev/null &&
+    die "another emulated player is still running (close its window, or wait a few seconds for it to stop)"
+# The panel the presenter draws on, and the touch FIFO the mouse feeds. The previous run's logs move to run.prev/.
+rm -rf "$RUN.prev"; [ -d "$RUN" ] && mv "$RUN" "$RUN.prev"; mkdir -p "$RUN"
 gcc -O2 -shared -fPIC -DPANEL_W="$W" -DPANEL_H="$HH" -o "$RUN/pcfake.so" "$HERE/pcfake.c" -ldl ||
     die "could not build pcfake.so"
 truncate -s $((W * HH * 4)) "$RUN/panel.fb"
@@ -88,7 +91,10 @@ truncate -s 8196096 "$R/dev/fb0"
 # into this file of 0x01 bytes, and here it is a plain file kept between runs. A zero left on pin 126, the USB
 # over-current input, hangs start-up before any key or sound works.
 python3 -c "open('$R/dev/gpiodrv','wb').write(bytes([1])*4096)"
-rm -f "$R/tmp/rx3-bridge-state"   # the controller bridge's state is per player session (tmpfs on the Pi)
+# An empty /tmp, as the Pi's fresh tmpfs (mount-rx3.sh): here it is a plain directory, and files left by the last
+# run (the LED table, the bridge's state, the firmware's own FIFOs and locks) would be read as this run's until
+# replaced, or for good if the new player never replaces them.
+[ -d "$R/tmp" ] && find "$R/tmp" -mindepth 1 -delete
 # No sound card in the container: the shim sends master/cue to rx3out/rx3cue,
 # which on the PC are silent null PCMs (a failed open crashes the firmware).
 [ -f "$HERE/pcaudio.so" ] || "$HERE/arm-linux-gnueabi-gcc" -march=armv7-a -shared -fPIC -O2 -fno-builtin -nostdlib \

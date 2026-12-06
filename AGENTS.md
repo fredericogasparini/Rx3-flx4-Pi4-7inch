@@ -95,7 +95,7 @@ gcc -O2 -Wall -Wno-misleading-indentation -Wno-unused-function -o /tmp/test-layo
 
 After changing a shim, rebuild `rootfs/lib/fbshim.so` with the `build-rootfs.sh` compiler line (via
 `pc/arm-linux-gnueabi-gcc`). Logs of the last run are in `run/`: `rx3-player.log` (player and shims, including the
-"RX3 frames" statistics), `present.log`, `touch.log`, `controller.log`. The panel is `run/panel.fb` (BGRX at the
+"RX3 frames" statistics), `present.log`, `touch.log`, `controller.log`; the run before it is kept in `run.prev/`. The panel is `run/panel.fb` (BGRX at the
 `--size`).
 
 Testing ARM code without the player: compile a small harness that `#include`s the shim source, statically, with
