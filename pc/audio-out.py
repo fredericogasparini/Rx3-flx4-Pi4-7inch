@@ -8,15 +8,17 @@ pcaudio.c copies every block the firmware writes to master and to the headphones
 handoff/asound.conf on the Pi), and hands it to aplay on the FLX4 (default plughw:CARD=DDJFLX4,DEV=0).
 
 The master FIFO sets the pace: the cue side is read without waiting and padded with silence when it is behind, so
-the headphones never stall the master. Latency is kept low: a 20 ms aplay buffer (PC_AUDIO_MS), and anything more
-than half of that queued in a FIFO is dropped. Under qemu the player may not keep up in real time, so
-expect underruns ("underrun!!!" in run/audio.log) and clicks; it is for checking the mix, not for playing a set.
+the headphones never stall the master; they play 3 to 9 ms behind it, so a late cue block does not leave a gap.
+Latency is kept low: a 20 ms aplay buffer (PC_AUDIO_MS); a backlog of more than three buffers (clock drift) is
+dropped. Once a minute, if anything was dropped or the headphones had a gap, a line in run/audio.log says so.
+Under qemu the player may not keep up in real time, so expect underruns ("underrun!!!" in run/audio.log) and clicks; it is for checking the mix, not for playing a set.
 """
 import fcntl
 import os
 import select
 import struct
 import termios
+import time
 import subprocess
 import sys
 
@@ -24,7 +26,14 @@ FRAME = 8                      # S24_LE stereo: two 4-byte samples
 CHUNK = 128 * FRAME            # frames read from the master per round
 # The card buffer in ms (PC_AUDIO_MS, default 20): lower is less delay, higher survives a slow moment of the emulator.
 BUFFER_MS = max(5, int(os.environ.get('PC_AUDIO_MS', '20')))
-LAG_MAX = 44100 * BUFFER_MS // 2000 * FRAME   # more than half a buffer queued in a FIFO (or the cue buffer): drop it
+# More than three buffers queued in the master FIFO or the cue buffer: drop the excess. That only happens when the
+# player's clock drifts ahead of the card's or at start-up; dropping on every short burst of the emulator was heard
+# as clicks.
+LAG_MAX = 44100 * BUFFER_MS * 3 // 1000 * FRAME
+# The cue is written right after the master, but under qemu it can arrive a block late. It is played this far behind
+# the master (about 3 ms) so a late block is still there in time, instead of a gap of silence (a click).
+CUE_PRE = 128 * FRAME
+CUE_MAX = 384 * FRAME          # more than this waiting (about 9 ms): trim back to CUE_PRE so it stays with the master
 
 
 def interleave(m, c):
@@ -64,10 +73,21 @@ def main():
     print('audio-out: master + headphones -> %s outputs 1/2 + 3/4' % device, flush=True)
     m_rest = b''
     c_buf = bytearray()
+    c_primed = False
+    drops = gaps = trims = 0
+    t_report = time.monotonic() + 60
     while play.poll() is None:
+        now = time.monotonic()
+        if now >= t_report:
+            if drops or gaps or trims:
+                print('audio-out: last minute: %d master backlog drops, %d headphone gaps, %d headphone trims'
+                      % (drops, gaps, trims), flush=True)
+            drops = gaps = trims = 0
+            t_report = now + 60
         select.select([master], [], [])
-        if not m_rest:
-            drop_backlog(master, LAG_MAX)
+        if not m_rest and queued(master) > LAG_MAX:
+            drop_backlog(master, LAG_MAX // 3)
+            drops += 1
         data = m_rest + os.read(master, CHUNK)
         n = len(data) // FRAME * FRAME
         m, m_rest = data[:n], data[n:]
@@ -81,12 +101,23 @@ def main():
                 c_buf += got
         except BlockingIOError:
             pass
-        excess = len(c_buf) - LAG_MAX
-        if excess > 0:
-            del c_buf[:excess + -excess % FRAME]
-        take = min(n, len(c_buf) // FRAME * FRAME)
-        c = bytes(c_buf[:take]) + bytes(n - take)
-        del c_buf[:take]
+        # Whatever still waits in the master FIFO is audio the cue has already been read for: keep that much more
+        # cue, or the headphones run ahead of the master (heard as an echo when both are on).
+        behind = queued(master) + len(m_rest)
+        if len(c_buf) - n - behind > CUE_MAX:
+            cut = len(c_buf) - n - behind - CUE_PRE
+            del c_buf[:cut - cut % FRAME]
+            trims += 1
+        if not c_primed and len(c_buf) >= CUE_PRE + n:
+            c_primed = True
+        if c_primed and len(c_buf) >= n:
+            c = bytes(c_buf[:n])
+            del c_buf[:n]
+        else:
+            if c_primed:
+                gaps += 1
+            c_primed = False
+            c = bytes(n)
         try:
             play.stdin.write(interleave(m, c))
         except BrokenPipeError:

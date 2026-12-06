@@ -82,8 +82,9 @@ after that. Unless a change says otherwise, it has been tested only in the PC em
 - Sound on the PC: with a DDJ-FLX4 plugged into the PC, `pc/pcaudio.c` copies the firmware's master and headphone
   blocks to two FIFOs in the chroot's `/tmp`, and `pc/audio-out.py` plays them on the FLX4, master on outputs 1/2 and
   headphones on 3/4 as on the Pi. The player is never held up by the PC side (non-blocking writes; with no reader the
-  copy is dropped). Delay is about 20 ms of card buffer (`PC_AUDIO_MS`) plus the emulator's own; audio that queues
-  up in a FIFO beyond half a buffer is dropped. Under qemu it may click and drop out. `--no-sound` turns it off; `run/audio.log` has aplay's
+  copy is dropped). Delay is about 20 ms of card buffer (`PC_AUDIO_MS`) plus the emulator's own. Only a backlog of
+  more than three buffers is dropped (dropping every short burst was heard as clicks), and the headphones are kept in
+  step with the master, a few ms behind (ahead of it they were heard as an echo); `run/audio.log` counts drops and gaps. Under qemu it may click and drop out. `--no-sound` turns it off; `run/audio.log` has aplay's
   messages. `run.sh` now rebuilds `pcaudio.so` whenever `pcaudio.c` is newer.
 - `pc/Dockerfile` builds the image with the ARM cross compiler and qemu. `pc/build-hostbin.sh` builds the host
   helpers. `pc/test-layout.c` checks the layout and the touch mapping.
