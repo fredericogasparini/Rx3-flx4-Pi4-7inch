@@ -68,6 +68,9 @@ after that. Unless a change says otherwise, it has been tested only in the PC em
   for x86-64, and a Python viewer window.
 - Options: `--size`, `--fit` / `--stretch`, `--filter`, `--usb` and `--touch st|mt|mt-swap`. The `mt` modes fake a
   type-B multitouch USB panel (0..4095).
+- `pc/run.sh` rewrites the chroot's `/dev/gpiodrv` (4096 bytes of 0x01) on every run, as `mount-rx3.sh` does on the
+  Pi. The firmware writes zeros into it, and a zero left on pin 126 (USB over-current) hangs start-up (found by
+  chaparro2001/Rx3-flx4).
 - `pc/Dockerfile` builds the image with the ARM cross compiler and qemu. `pc/build-hostbin.sh` builds the host
   helpers. `pc/test-layout.c` checks the layout and the touch mapping.
 

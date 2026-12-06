@@ -84,6 +84,10 @@ mkfifo -m 600 "$RUN/touch.fifo"
 # mount-rx3.sh sizes the player's screen file for the shim's frame snapshot.
 truncate -s 8196096 "$R/dev/fb0"
 : > "$R/dev/rx3-ui-state"   # the presenter / touch bridge set it up
+# Fresh GPIO inputs every run, as mount-rx3.sh gives the Pi (from chaparro2001/Rx3-flx4): the firmware writes zeros
+# into this file of 0x01 bytes, and here it is a plain file kept between runs. A zero left on pin 126, the USB
+# over-current input, hangs start-up before any key or sound works.
+python3 -c "open('$R/dev/gpiodrv','wb').write(bytes([1])*4096)"
 # No sound card in the container: the shim sends master/cue to rx3out/rx3cue,
 # which on the PC are silent null PCMs (a failed open crashes the firmware).
 [ -f "$HERE/pcaudio.so" ] || "$HERE/arm-linux-gnueabi-gcc" -march=armv7-a -shared -fPIC -O2 -fno-builtin -nostdlib \
