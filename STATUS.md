@@ -104,6 +104,8 @@ There are two levels of testing here:
 - The firmware draws at 16 bpp, its stock depth (upstream: 32). `RX3_FW_BPP=32` restores it.
 - Static screens redraw at 10 fps (`RX3_FW_IDLE_FPS`; upstream: 20).
 - The TEMPO fader moves in whole BPM (`RX3_TEMPO_WHOLE_BPM=0`: the firmware's fine steps, as upstream).
+- The logs live in `/run/rx3` (RAM; upstream: the home directory), the system journal is kept in RAM, and
+  `rx3-controller.log` no longer logs every MIDI message (`RX3_BRIDGE_LOG=1` brings that back).
 
 ## Still to check on a Pi
 
@@ -113,6 +115,8 @@ There are two levels of testing here:
 - The crossfader sound in THRU and on curve 2, and the level meters next to rekordbox on the real audio path.
 - `install-rx3.sh` with the fork's `--fit` and `--filter` options.
 - The CPU saving of drawing at 16 bpp (`RX3_FW_BPP`), and that the picture has no 16-bit artifacts on the panel.
+- The SD changes: logs in `/run/rx3`, the journal in RAM, the player log cap, and the watchdog reading
+  `/tmp/rx3-audio` (only shell and Python syntax were checked; the cap was tried with a test pipe on the PC).
 
 ## Known issues
 

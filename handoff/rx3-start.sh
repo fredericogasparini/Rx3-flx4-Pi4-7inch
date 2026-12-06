@@ -5,6 +5,7 @@ set -u
 . "$(dirname "$(readlink -f "$0")")/rx3-env.sh"
 R=$RX3_ROOT; H=$RX3_HOME; U=$RX3_USER
 LOG=$RX3_LOGDIR/rx3-player.log
+mkdir -p $RX3_LOGDIR && chown $RX3_USER: $RX3_LOGDIR   # /run is emptied at boot (install.sh also adds a tmpfiles rule)
 if pgrep -x rbp-pi >/dev/null; then echo "RX3 player already running"; exit 0; fi
 
 # --- host preparation ---------------------------------------------------------
@@ -86,9 +87,14 @@ chmod 600 $R/dev/rx3-ui-state
 chown $U:$U $R/dev/rx3-ui-state
 ulimit -r 99; ulimit -l unlimited; ulimit -c 0
 cd $RX3_USERHOME
+# The player's output, up to RX3_LOG_MAX_MB; past that it is read and dropped, so the player never blocks on it.
+log_capped() {
+  if [ "${RX3_LOG_MAX_MB:-0}" -gt 0 ]; then { head -c $((RX3_LOG_MAX_MB * 1048576)); printf '\n[log stopped at %s MB]\n' "$RX3_LOG_MAX_MB"; cat > /dev/null; } > "$1"
+  else cat > "$1"; fi
+}
 nohup chroot --userspec=$RX3_UID:$RX3_GID --groups=$RX3_GROUPS $R /bin/busybox sh -c \
-  "cd /root/pdj && exec env LD_PRELOAD=/lib/fbshim.so RX3_FW_IDLE_FPS=$RX3_FW_IDLE_FPS RX3_FW_FPS=$RX3_FW_FPS RX3_QUANTIZE=$RX3_QUANTIZE RX3_SEARCH_LATIN=$RX3_SEARCH_LATIN RX3_TEMPO_WHOLE_BPM=$RX3_TEMPO_WHOLE_BPM /root/pdj/rbp-pi -a" > $LOG 2>&1 < /dev/null &
-echo "player started (pid $!)"
+  "cd /root/pdj && exec env LD_PRELOAD=/lib/fbshim.so RX3_FW_IDLE_FPS=$RX3_FW_IDLE_FPS RX3_FW_FPS=$RX3_FW_FPS RX3_QUANTIZE=$RX3_QUANTIZE RX3_SEARCH_LATIN=$RX3_SEARCH_LATIN RX3_TEMPO_WHOLE_BPM=$RX3_TEMPO_WHOLE_BPM /root/pdj/rbp-pi -a" 2>&1 < /dev/null | log_capped $LOG &
+echo "player started"
 
 # --- host-side helpers: controller MIDI bridge, display presenter, touch bridge ------------------
 sleep 4
@@ -109,7 +115,7 @@ elif [ ! -x $RX3_BINDIR/rx3-fb-present ]; then
   echo "rx3-fb-present is missing from $RX3_BINDIR: run ./install.sh to build it."
 else
   echo "display: $RX3_FB ($(cat /sys/class/graphics/$(basename $RX3_FB)/name 2>/dev/null) $(cat /sys/class/graphics/$(basename $RX3_FB)/virtual_size 2>/dev/null))${RX3_ROTATE:+ rotate=$RX3_ROTATE}"
-  pgrep -x rx3-fb-present >/dev/null || nohup sudo -u $U env RX3_FB="$RX3_FB" RX3_ROTATE="$RX3_ROTATE" RX3_FIT="$RX3_FIT" RX3_FPS="$RX3_FPS" RX3_FILTER="$RX3_FILTER" RX3_FONT="${RX3_FONT:-}" $RX3_BINDIR/rx3-fb-present $R/dev/fb0 > $RX3_USERHOME/rx3-present.log 2>&1 < /dev/null &
+  pgrep -x rx3-fb-present >/dev/null || nohup sudo -u $U env RX3_FB="$RX3_FB" RX3_ROTATE="$RX3_ROTATE" RX3_FIT="$RX3_FIT" RX3_FPS="$RX3_FPS" RX3_FILTER="$RX3_FILTER" RX3_FONT="${RX3_FONT:-}" $RX3_BINDIR/rx3-fb-present $R/dev/fb0 > $RX3_LOGDIR/rx3-present.log 2>&1 < /dev/null &
 fi
 $H/input-hotplug.sh     # touchscreen if present, else USB mouse
 

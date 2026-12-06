@@ -33,7 +33,7 @@ PAD = [0x4117 + i for i in range(8)]
 LEAVE_CUE_STANDBY = 0xFFFC   # control-shim.c: before a jog or loop move on a paused deck
 
 fifo = os.open(FIFO, os.O_RDWR | os.O_NONBLOCK)
-LOG = os.environ.get('RX3_BRIDGE_LOG')
+LOG = os.environ.get('RX3_BRIDGE_LOG', '') not in ('', '0')   # every MIDI message and key, for debugging
 
 # ---- What the bridge chose, kept for its next start in the same player session ----
 # The bridge is restarted when the controller is unplugged and plugged back in, while the player keeps playing. Without

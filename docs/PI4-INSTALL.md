@@ -75,7 +75,7 @@ completed hold shuts down the Pi.
 Check the FLX4: BROWSE-knob push from the deck screen (must open the library), rotary scrolling and push to load,
 playback with both audio channels and headphones, the four-beat loop and exit, Gate Cue, Beat FX channel selection,
 and the fork's combos (SHIFT + jog, DELETE / MEMORY, SMART CFX, SMART FADER with the crossfader, TAP / AUTO). Compare
-the level meters with rekordbox. Look at `~/rx3-present.log` for the presenter's frame time.
+the level meters with rekordbox. Look at `/run/rx3/rx3-present.log` for the presenter's frame time.
 
 ## Mapping detail
 

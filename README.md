@@ -131,6 +131,9 @@ The installer's display options go in `handoff/rx3-display.conf`, which override
 | `RX3_TEMPO_WHOLE_BPM` | `1` | The tempo fader moves in whole BPM (124.0, 125.0, 126.0...). `0` keeps the firmware's fine steps. |
 | `RX3_QUANTIZE` | `on` | QUANTIZE on both decks at start: `on` or `off`. |
 | `RX3_AUTO_RESTART` | `1` | Restarts the player if it stops or its audio stops. |
+| `RX3_LOGDIR` | `/run/rx3` | Where the `rx3-*.log` files go. The default is RAM, so the SD card is not written during a set and the logs are lost on a reboot; `~` keeps them on the card. |
+| `RX3_LOG_MAX_MB` | `20` | `rx3-player.log` stops growing at this size until the next start. `0`: no limit. |
+| `RX3_BRIDGE_LOG` | `0` | `1` logs every MIDI message and key in `rx3-controller.log`, to debug a mapping. |
 | `RX3_CONTROLLER` | detected | Forces a controller profile: `flx4`, `ddj400`, `grv6` or `flx6`. |
 | `RX3_CUE_BLINK_MS`, `RX3_LOOP_ADJUST_BLINK_MS`, `RX3_SHARED_BLINK_MS` | `500`, `500`, `1000` | Blink periods of the FLX4 lights. |
 | `RX3_JOG_SCALE` | `1` | Jog sensitivity. |

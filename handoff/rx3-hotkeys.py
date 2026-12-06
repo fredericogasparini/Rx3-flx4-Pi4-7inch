@@ -35,7 +35,7 @@ def diag():
             try: f.write(subprocess.run(c, capture_output=True, text=True, timeout=20).stdout)
             except Exception as e: f.write('(%s)\n' % e)
         for name in ('rx3-player.log', 'rx3-controller.log', 'rx3-present.log', 'rx3-touch.log'):
-            p = os.path.join(rx3_env.USERHOME, name)
+            p = os.path.join(rx3_env.LOGDIR, name)
             if os.path.exists(p):
                 f.write('\n===== tail %s\n' % name)
                 with open(p, errors='replace') as src: f.write(''.join(src.readlines()[-100:]))

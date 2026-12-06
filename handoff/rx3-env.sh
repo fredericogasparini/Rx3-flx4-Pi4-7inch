@@ -12,7 +12,7 @@ RX3_USERHOME="${RX3_USERHOME:-$(getent passwd "$RX3_USER" 2>/dev/null | cut -d: 
 : "${RX3_USERHOME:=$(dirname "$RX3_HOME")}"
 RX3_ROOT="${RX3_ROOT:-$RX3_USERHOME/rx3-rootfs}"     # the ARM32 chroot
 RX3_USB="${RX3_USB:-$RX3_USERHOME/rx3-usb}"          # USB copy-on-write layers
-RX3_LOGDIR="${RX3_LOGDIR:-$RX3_USERHOME}"            # rx3-*.log
+RX3_LOGDIR="${RX3_LOGDIR:-/run/rx3}"                # rx3-*.log, in RAM (lost on reboot; ~ keeps them on the SD)
 RX3_BINDIR="${RX3_BINDIR:-$RX3_USERHOME}"            # rx3-fb-present, rx3-touch-bridge
 # Numeric identity of that account, and the groups the firmware needs inside the chroot
 # (audio for ALSA, video for the framebuffer, input for the event devices). Resolved by name,
@@ -106,7 +106,12 @@ RX3_SEARCH_LATIN="${RX3_SEARCH_LATIN:-1}"
 RX3_TEMPO_WHOLE_BPM="${RX3_TEMPO_WHOLE_BPM:-1}"
 # Restart the player if it exits or its audio stops (rx3-watchdog.sh); 0 to leave it alone.
 RX3_AUTO_RESTART="${RX3_AUTO_RESTART:-1}"
-export RX3_FB RX3_ROTATE RX3_FIT RX3_TOUCH_SWAP_XY RX3_TOUCH_INVERT_X RX3_TOUCH_INVERT_Y RX3_FPS RX3_FILTER RX3_FW_IDLE_FPS RX3_FW_FPS RX3_CPU_MAX_MHZ RX3_QUANTIZE RX3_AUTO_RESTART RX3_FW_BPP RX3_SEARCH_LATIN RX3_TEMPO_WHOLE_BPM
+# Every MIDI message and key in rx3-controller.log (1), for debugging a mapping; 0 logs only events (start-up,
+# reconnects, mode changes, errors). A busy set logs tens of MB with 1.
+RX3_BRIDGE_LOG="${RX3_BRIDGE_LOG:-0}"
+# rx3-player.log stops growing at this size (MB) until the next start; the player keeps running. 0: no limit.
+RX3_LOG_MAX_MB="${RX3_LOG_MAX_MB:-20}"
+export RX3_FB RX3_ROTATE RX3_FIT RX3_TOUCH_SWAP_XY RX3_TOUCH_INVERT_X RX3_TOUCH_INVERT_Y RX3_FPS RX3_FILTER RX3_FW_IDLE_FPS RX3_FW_FPS RX3_CPU_MAX_MHZ RX3_QUANTIZE RX3_AUTO_RESTART RX3_FW_BPP RX3_SEARCH_LATIN RX3_TEMPO_WHOLE_BPM RX3_BRIDGE_LOG RX3_LOG_MAX_MB
 
 # A clone made with sudo leaves this directory owned by root, which would put the chroot somewhere
 # like /root/rx3-rootfs. Judge that by the account's home directory rather than by uid, because the

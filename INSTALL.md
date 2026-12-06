@@ -128,7 +128,7 @@ Knobs for `rx3.conf`, on top of `RX3_FB` / `RX3_ROTATE` (the [README](README.md#
 | `RX3_QUANTIZE=on` | Quantize on both decks after the sticks attach: `on` (default in this fork), `off`, or anything else to leave it to the stick's MY SETTINGS |
 | `RX3_AUTO_RESTART=1` | Restart the player if it exits or its audio stops (default `1`; `0` to leave it) |
 
-The presenter logs a line once a minute to `rx3-present.log`: frames shown per second, what share of the picture
+The presenter logs a line once a minute to `/run/rx3/rx3-present.log`: frames shown per second, what share of the picture
 changed, and how long a frame took to scale and to copy to the panel. `area-sharp` costs about 4x as much as bilinear
 on a PC; check that line on your Pi before keeping it.
 
@@ -229,8 +229,8 @@ same tracks loaded. Plugging in a *different* controller restarts the player ont
 
 **Testing a mapping without the hardware:** `RX3_CONTROLLER=ddj400 controller-bridge.py -` reads raw MIDI
 bytes from stdin and prints the firmware keys it would send when `RX3_BRIDGE_LOG=1` is set. With a real
-unit, `RX3_BRIDGE_LOG=1` (the service sets it) makes `rx3-controller.log` show every incoming MIDI message,
-which is what to send along if a control does the wrong thing.
+unit, `RX3_BRIDGE_LOG=1` in `rx3.conf` makes `rx3-controller.log` show every incoming MIDI message, which is what
+to send along if a control does the wrong thing. It is off by default: a busy set logs tens of MB with it.
 
 ---
 
@@ -353,7 +353,7 @@ pull again.
 | `RX3_ROOT` | `~/rx3-rootfs` |
 | `RX3_USB` | `~/rx3-usb` |
 | `RX3_BINDIR` | `~` (helper binaries) |
-| `RX3_LOGDIR` | `~` (`rx3-*.log`) |
+| `RX3_LOGDIR` | `/run/rx3` (`rx3-*.log`, in RAM: lost on reboot; set `~` to keep them on the SD card) |
 
 **"WARNING: ... is owned by a system account"**
 You copied the files with `sudo`, so the directory belongs to root and the chroot would be built in

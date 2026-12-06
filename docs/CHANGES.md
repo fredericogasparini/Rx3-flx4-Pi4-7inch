@@ -166,6 +166,20 @@ after that. Unless a change says otherwise, it has been tested only in the PC em
   gaps shrink a little to make room (20 px to 13 px at 600 px high).
 - `RX3_STATUS_TEST=warm|hot|throttled|power|audio` shows one badge, to check the look.
 
+## Fewer SD card writes
+
+- The rx3 logs go to `/run/rx3` (RAM) by default (`RX3_LOGDIR`). `install.sh` adds a tmpfiles rule that creates
+  the folder at boot, keeps the system journal in RAM (32 MB), and warns if swap is a file on the SD card.
+- `rx3-controller.log` logs only events. `RX3_BRIDGE_LOG=1` brings back every MIDI message and key, which is tens
+  of MB in a busy set.
+- `rx3-player.log` stops growing at `RX3_LOG_MAX_MB` (20). Past that the output is read and dropped, so the player
+  never blocks.
+- The watchdog reads the shim's `/tmp/rx3-audio` instead of looking for a line in the player log, which the cap
+  could cut off.
+- During a set the SD card is now written only for the player's settings (`root/settings/XdjSettings.dat` in the
+  chroot) and the sticks' cue and analysis edits (`RX3_USB`). Both have to survive a reboot. A read-only system
+  with a data partition was considered and not done.
+
 ## Guide for contributors and agents
 
 - `AGENTS.md` (read by Claude Code through `CLAUDE.md`): the rules (no Pioneer material in git, never flash), the

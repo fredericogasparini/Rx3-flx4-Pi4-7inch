@@ -141,6 +141,7 @@ if [ "${1:-}" = clean ]; then
   ALL=0; [ "${2:-}" = --all ] && ALL=1
   echo "This removes:"
   echo "  service rx3 + rx3-priv/rx3-pointer/rx3-overlay-*/rx3-hotkeys-* units, udev rules 97/98/99-rx3-*"
+  echo "  /etc/tmpfiles.d/rx3.conf and the journal-in-RAM setting (/etc/systemd/journald.conf.d/rx3.conf)"
   echo "  $RX3_ROOT (the chroot, rebuilt by build-rootfs.sh)"
   echo "  $RX3_USB (USB copy-on-write layers: your sticks are untouched, only the firmware's edits to them)"
   echo "  $RX3_BINDIR/rx3-fb-present, rx3-touch-bridge, $RX3_LOGDIR/rx3-*.log, pi-runtime/, rbp-pi, build/"
@@ -150,6 +151,7 @@ if [ "${1:-}" = clean ]; then
   sudo systemctl disable --now rx3 2>/dev/null
   sudo systemctl stop rx3-priv rx3-pointer rx3-bridge 'rx3-overlay-*' 'rx3-hotkeys-*' 2>/dev/null
   sudo rm -f /etc/systemd/system/rx3.service /etc/udev/rules.d/97-rx3-input.rules /etc/udev/rules.d/98-rx3-flx4.rules /etc/udev/rules.d/98-rx3-controller.rules /etc/udev/rules.d/99-rx3-usb.rules
+  sudo rm -f /etc/tmpfiles.d/rx3.conf /etc/systemd/journald.conf.d/rx3.conf; sudo systemctl restart systemd-journald
   sudo systemctl daemon-reload; sudo udevadm control --reload
   for m in $(findmnt -rn -o TARGET | grep -E "^($RX3_ROOT|$RX3_USB)/" | sort -r); do sudo umount -l "$m" 2>/dev/null; done
   sudo rm -rf "$RX3_ROOT" "$RX3_USB" "$RX3_BINDIR/rx3-fb-present" "$RX3_BINDIR/rx3-touch-bridge" "$RX3_LOGDIR"/rx3-*.log \
@@ -278,6 +280,23 @@ sudo install -m 644 "$tmp/rx3.service" /etc/systemd/system/ || exit 1
 sudo udevadm control --reload
 sudo systemctl daemon-reload
 ok "installed udev rules and rx3.service"
+
+echo "== SD card: keep logs in RAM"
+# During a set the only SD writes left are the player's settings and the sticks' cue/analysis edits (\$RX3_USB):
+# the rx3 logs live in RX3_LOGDIR (default /run/rx3, RAM) and the system journal is kept in RAM, capped.
+case "$RX3_LOGDIR" in
+  /run/*) echo "d $RX3_LOGDIR 0755 $RX3_USER $RX3_USER -" > "$tmp/rx3.conf"
+          sudo install -m 644 "$tmp/rx3.conf" /etc/tmpfiles.d/rx3.conf && sudo systemd-tmpfiles --create /etc/tmpfiles.d/rx3.conf
+          ok "rx3 logs in $RX3_LOGDIR (RAM; lost on reboot)";;
+  *)      sudo rm -f /etc/tmpfiles.d/rx3.conf; ok "rx3 logs in $RX3_LOGDIR (on the SD card, as you set)";;
+esac
+printf '[Journal]\nStorage=volatile\nRuntimeMaxUse=32M\n' > "$tmp/journald-rx3.conf"
+sudo mkdir -p /etc/systemd/journald.conf.d && sudo install -m 644 "$tmp/journald-rx3.conf" /etc/systemd/journald.conf.d/rx3.conf \
+  && sudo systemctl restart systemd-journald && ok "system journal in RAM (32 MB)"
+if systemctl is-active -q dphys-swapfile 2>/dev/null; then
+  warn "swap is a file on the SD card (dphys-swapfile): if memory runs short it writes there all the time."
+  echo "  To swap to compressed RAM instead:  sudo systemctl disable --now dphys-swapfile && sudo apt install zram-tools"
+fi
 
 echo "== audio: keep PipeWire off the sound cards"
 systemctl --user mask --now pipewire pipewire-pulse wireplumber pipewire.socket pipewire-pulse.socket 2>/dev/null

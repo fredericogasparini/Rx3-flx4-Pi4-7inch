@@ -17,6 +17,7 @@ except KeyError:
 ROOT = os.environ.get('RX3_ROOT') or os.path.join(USERHOME, 'rx3-rootfs')
 USB = os.environ.get('RX3_USB') or os.path.join(USERHOME, 'rx3-usb')
 BINDIR = os.environ.get('RX3_BINDIR') or USERHOME
+LOGDIR = os.environ.get('RX3_LOGDIR') or '/run/rx3'
 
 _SYSTEM_HOMES = ('', '/', '/root', '/nonexistent', '/usr/sbin', '/bin', '/dev/null')
 if (os.stat(HOME).st_uid == 0 or USERHOME in _SYSTEM_HOMES) and not os.environ.get('RX3_ALLOW_SYSTEM_USER'):

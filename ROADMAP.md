@@ -50,7 +50,7 @@ PAD FX2. The original plan:
 |---|---|---|
 | Multi-hour soak | Memory growth, FUSE overlay behaviour, LED/VU threads, thermal steady state with and without a fan | M |
 | Reproduce the audio crash loop | `BeatSync::checkPrecision` null read; find the trigger (deck states, sync/master changes) and avoid it | L |
-| ~~SD card wear and power loss~~ | **Dropped** | — |
+| ~~SD card wear and power loss~~ | Done in the fork, the light way (no read-only system, no new partition): logs in RAM (`/run/rx3`), the journal in RAM, a quiet bridge log and a capped player log. During a set the SD is written only for the player's settings and the sticks' cue/analysis edits | S |
 | USB edge cases | Sticks without a rekordbox export, exFAT, very large libraries, removal during load | M |
 | ~~Wi-Fi~~ | **Dropped** | — |
 
