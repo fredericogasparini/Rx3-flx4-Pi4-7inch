@@ -94,11 +94,15 @@ RX3_FILTER="${RX3_FILTER:-}"          # "nearest" to trade picture quality for C
 RX3_FW_IDLE_FPS="${RX3_FW_IDLE_FPS:-20}"
 RX3_FW_FPS="${RX3_FW_FPS:-}"
 RX3_CPU_MAX_MHZ="${RX3_CPU_MAX_MHZ:-2000}"
+# The firmware's drawing depth, fixed when the chroot is built (build-rootfs.sh; rebuild after changing it): 16, the
+# player's own format, halves the bytes it draws and copies (rbpi4b measured about half the CPU on a Pi 4); 32 is the
+# depth upstream used.
+RX3_FW_BPP="${RX3_FW_BPP:-16}"
 # QUANTIZE on both decks once the sticks are attached: off, on, or "firmware" (keep what the player/stick settings say).
 RX3_QUANTIZE="${RX3_QUANTIZE:-on}"
 # Restart the player if it exits or its audio stops (rx3-watchdog.sh); 0 to leave it alone.
 RX3_AUTO_RESTART="${RX3_AUTO_RESTART:-1}"
-export RX3_FB RX3_ROTATE RX3_FIT RX3_TOUCH_SWAP_XY RX3_TOUCH_INVERT_X RX3_TOUCH_INVERT_Y RX3_FPS RX3_FILTER RX3_FW_IDLE_FPS RX3_FW_FPS RX3_CPU_MAX_MHZ RX3_QUANTIZE RX3_AUTO_RESTART
+export RX3_FB RX3_ROTATE RX3_FIT RX3_TOUCH_SWAP_XY RX3_TOUCH_INVERT_X RX3_TOUCH_INVERT_Y RX3_FPS RX3_FILTER RX3_FW_IDLE_FPS RX3_FW_FPS RX3_CPU_MAX_MHZ RX3_QUANTIZE RX3_AUTO_RESTART RX3_FW_BPP
 
 # A clone made with sudo leaves this directory owned by root, which would put the chroot somewhere
 # like /root/rx3-rootfs. Judge that by the account's home directory rather than by uid, because the

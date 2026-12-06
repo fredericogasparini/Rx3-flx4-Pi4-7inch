@@ -16,20 +16,23 @@
 #include <poll.h>
 #include <time.h>
 #include "pi-controls.h"
+#include "fb-frame.h"
 struct __attribute__((packed)) report {uint8_t down,pad;uint16_t x,y;};
 struct finger {int x,y,down,active,region,escalated,slot;long down_at;};
 static int control;
 static struct ui_state *state;
 static long millis(void){struct timespec t;clock_gettime(CLOCK_MONOTONIC,&t);return t.tv_sec*1000+t.tv_nsec/1000000;}
 #define SHORTCUT_HOLD_MS 2000
-/* The firmware's live picture (read only), for which screen is up. */
+/* The firmware's picture (read only), for which screen is up: the shim's 32-bit snapshot of the last finished frame
+   (fb-frame.h), which stays 32-bit when the firmware draws at 16 bpp; the live picture only with an old shim. */
 static const unsigned char *source_fb=0;
 static int open_source_fb(void){
  int fd=open(RX3_ROOT_PATH "/dev/fb0",O_RDONLY);
  if(fd<0)return 0;
  struct stat st;
  if(fstat(fd,&st)!=0||st.st_size<(off_t)FW_W*FW_H*4){close(fd);return 0;}
- void *mapped=mmap(0,(size_t)FW_W*FW_H*4,PROT_READ,MAP_SHARED,fd,0);
+ off_t at=st.st_size>=(off_t)RX3_FB_FILE_BYTES?RX3_FB_SNAP:0;
+ void *mapped=mmap(0,(size_t)FW_W*FW_H*4,PROT_READ,MAP_SHARED,fd,at);
  close(fd);
  if(mapped==MAP_FAILED)return 0;
  source_fb=(const unsigned char *)mapped;

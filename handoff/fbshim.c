@@ -19,10 +19,26 @@ static void logdec(const char *s,unsigned v){char b[80];unsigned n=0;while(*s&&n
    millisecond of the GUI thread's idle time; the presenter never has to race the firmware again. */
 #define BARRIER() asm volatile("dmb ish":::"memory")
 extern char *getenv(const char*);extern int atoi(const char*);extern int usleep(unsigned);
-static unsigned char *fbmap;static int fbmap_tried;static unsigned copies,copy_sum,copy_max,changed_rows;
+static unsigned char *fbmap;static int fbmap_tried;static unsigned copies,copy_sum,copy_max,changed_rows;static long long copies_since;static unsigned next_log=600;
+/* The firmware's drawing depth. Stock rbp asks DirectFB for RGB16, the RX3's own panel format, with two words in
+   DS_HW_Core_Layer_Create (movw/movt r3 at 0x1a3ab8/0x1a3ac0); patch-player.py sets them to RGB32 unless the chroot
+   was built with RX3_FW_BPP=16, and build-rootfs.sh writes the matching depth to /etc/directfbrc. Reading the word
+   from the running binary keeps this shim in step with both. At 16 bpp the firmware draws half the bytes (rbpi4b
+   measured 36 % of a Pi 4 core against 67 % at 32 bpp), and the shim widens the rows that changed into the 32-bit
+   snapshot, so everything that reads the snapshot stays the same. */
+static int fw_bpp;
+static int fw_depth(void){if(!fw_bpp)fw_bpp=(*(volatile unsigned*)0x1a3ab8==0xe3003801u)?16:32;return fw_bpp;}
+static unsigned short *shadow16;   /* the last 16-bit frame, to find the rows that changed */
+static void widen_row(unsigned *dst,const unsigned short *src){
+ for(int i=0;i<RX3_FB_W;i++){unsigned p=src[i],r=p>>11,g=(p>>5)&63,b=p&31;
+  dst[i]=0xff000000u|((r<<3|r>>2)<<16)|((g<<2|g>>4)<<8)|(b<<3|b>>2);}}
 /* Row compare, 32 bytes at a time; the snapshot only ever changes here, so equal rows need no copy. */
 static int row_differs(const unsigned *a,const unsigned *b){
  for(int i=0;i<RX3_FB_W;i+=8)if((a[i]^b[i])|(a[i+1]^b[i+1])|(a[i+2]^b[i+2])|(a[i+3]^b[i+3])|(a[i+4]^b[i+4])|(a[i+5]^b[i+5])|(a[i+6]^b[i+6])|(a[i+7]^b[i+7]))return 1;
+ return 0;}
+/* The same for a 16-bit row (640 words). */
+static int row_differs16(const unsigned *a,const unsigned *b){
+ for(int i=0;i<RX3_FB_W/2;i+=8)if((a[i]^b[i])|(a[i+1]^b[i+1])|(a[i+2]^b[i+2])|(a[i+3]^b[i+3])|(a[i+4]^b[i+4])|(a[i+5]^b[i+5])|(a[i+6]^b[i+6])|(a[i+7]^b[i+7]))return 1;
  return 0;}
 /* Frame pacing. The firmware draws its whole screen ~54 times a second whether or not anything changed; that drawing
    is most of the player's CPU and heat. A frame is "busy" when it changes at least BUSY_ROWS rows (a playing
@@ -46,12 +62,17 @@ static void frame_done(void){
  if(!fbmap){if(fbmap_tried)return;fbmap_tried=1;int fd=open("/dev/fb0",2);if(fd<0)return;
   long size=lseek(fd,0,2);void *m=size>=RX3_FB_FILE_BYTES?mmap(0,RX3_FB_FILE_BYTES,3,1,fd,0):(void*)-1;close(fd);
   if(m==(void*)-1){logtext("RX3 frames: /dev/fb0 has no snapshot area (old mount-rx3.sh?); the presenter polls the live picture\n");return;}
+  if(fw_depth()==16){void *a=mmap(0,RX3_FB_W*RX3_FB_H*2,3,0x22,-1,0);   /* MAP_PRIVATE|MAP_ANONYMOUS */
+   if(a==(void*)-1){logtext("RX3 frames: no memory for the 16-bit shadow\n");return;}shadow16=a;}
+  logdec("RX3 frames: firmware draws at bpp ",fw_depth());
   fbmap=m;}
  volatile unsigned *seq=(volatile unsigned*)(fbmap+RX3_FB_SEQ);unsigned *rowseq=(unsigned*)(fbmap+RX3_FB_ROWSEQ);
  long long t=now_us();
  unsigned cur=*seq,next=(cur|1)+1;int first=*(volatile unsigned*)(fbmap+RX3_FB_ROWS_MAGIC_OFF)!=RX3_FB_ROWS_MAGIC,n=0;
  *seq=cur|1;BARRIER();
- for(int y=0;y<RX3_FB_H;y++){const unsigned *live=(const unsigned*)(fbmap+y*RX3_FB_W*4);unsigned *snap=(unsigned*)(fbmap+RX3_FB_SNAP+y*RX3_FB_W*4);
+ if(shadow16)for(int y=0;y<RX3_FB_H;y++){const unsigned short *live=(const unsigned short*)(fbmap+y*RX3_FB_W*2);unsigned short *old=shadow16+y*RX3_FB_W;
+  if(first||row_differs16((const unsigned*)live,(const unsigned*)old)){memcpy(old,live,RX3_FB_W*2);widen_row((unsigned*)(fbmap+RX3_FB_SNAP+y*RX3_FB_W*4),old);rowseq[y]=next;n++;}}
+ else for(int y=0;y<RX3_FB_H;y++){const unsigned *live=(const unsigned*)(fbmap+y*RX3_FB_W*4);unsigned *snap=(unsigned*)(fbmap+RX3_FB_SNAP+y*RX3_FB_W*4);
   if(first||row_differs(live,snap)){memcpy(snap,live,RX3_FB_W*4);rowseq[y]=next;n++;}}
  if(first)*(volatile unsigned*)(fbmap+RX3_FB_ROWS_MAGIC_OFF)=RX3_FB_ROWS_MAGIC;
  BARRIER();
@@ -60,7 +81,10 @@ static void frame_done(void){
   asm volatile("svc 0":"+r"(r0):"r"(r1),"r"(r2),"r"(r7):"memory");}
  else *seq=cur;     /* nothing changed: same frame, nobody to wake */
  unsigned us=(unsigned)(now_us()-t);copy_sum+=us;if(us>copy_max)copy_max=us;changed_rows+=n;
- if(++copies==600){logdec("RX3 frames: compare+copy avg us ",copy_sum/600);logdec("RX3 frames: compare+copy max us ",copy_max);logdec("RX3 frames: changed rows per frame ",changed_rows/600);}
+ if(!copies_since)copies_since=t;
+ if(++copies==next_log){next_log*=2;   /* at 600, 1200, 2400 ... frames: early numbers, then rarely */unsigned k=copies==600?600:copies/2;   /* frames since the last line */
+  logdec("RX3 frames: compare+copy avg us ",copy_sum/k);logdec("RX3 frames: compare+copy max us ",copy_max);logdec("RX3 frames: changed rows per frame ",changed_rows/k);
+  logdec("RX3 frames: frames per 100 s ",(unsigned)((long long)k*100000000/(t-copies_since+1)));copy_sum=copy_max=changed_rows=0;copies_since=t;}
  pace_frame(n);
 }
 int ioctl(int fd,unsigned long request,...){
@@ -69,9 +93,10 @@ int ioctl(int fd,unsigned long request,...){
  if(request==0x80046b00){*(unsigned*)arg=3;return 0;}
  if(request==0x80026b01){*(unsigned*)arg=3900;return 0;}
  if(request==0x40046b00||request==0x40026b01)return 0;
- if(request==FBIOGET_FSCREENINFO){struct fb_fix_screeninfo *f=arg;clear(f,sizeof(*f));f->id[0]='R';f->id[1]='X';f->id[2]='3';f->smem_len=1280*800*4;f->type=FB_TYPE_PACKED_PIXELS;f->visual=FB_VISUAL_TRUECOLOR;f->line_length=1280*4;return 0;}
- if(request==FBIOGET_VSCREENINFO){struct fb_var_screeninfo *v=arg;clear(v,sizeof(*v));v->xres=v->xres_virtual=1280;v->yres=v->yres_virtual=800;v->bits_per_pixel=32;v->red.offset=16;v->red.length=8;v->green.offset=8;v->green.length=8;v->blue.length=8;v->height=135;v->width=216;v->pixclock=20000;v->left_margin=40;v->right_margin=40;v->upper_margin=10;v->lower_margin=10;v->hsync_len=20;v->vsync_len=3;return 0;}
- if(request==FBIOPUT_VSCREENINFO){struct fb_var_screeninfo *v=arg;if(v->bits_per_pixel!=32){errno=EINVAL;return -1;}return 0;}
+ if(request==FBIOGET_FSCREENINFO){struct fb_fix_screeninfo *f=arg;clear(f,sizeof(*f));f->id[0]='R';f->id[1]='X';f->id[2]='3';f->smem_len=1280*800*(fw_depth()/8);f->type=FB_TYPE_PACKED_PIXELS;f->visual=FB_VISUAL_TRUECOLOR;f->line_length=1280*(fw_depth()/8);return 0;}
+ if(request==FBIOGET_VSCREENINFO){struct fb_var_screeninfo *v=arg;clear(v,sizeof(*v));v->xres=v->xres_virtual=1280;v->yres=v->yres_virtual=800;if(fw_depth()==16){v->bits_per_pixel=16;v->red.offset=11;v->red.length=5;v->green.offset=5;v->green.length=6;v->blue.length=5;}
+  else{v->bits_per_pixel=32;v->red.offset=16;v->red.length=8;v->green.offset=8;v->green.length=8;v->blue.length=8;}v->height=135;v->width=216;v->pixclock=20000;v->left_margin=40;v->right_margin=40;v->upper_margin=10;v->lower_margin=10;v->hsync_len=20;v->vsync_len=3;return 0;}
+ if(request==FBIOPUT_VSCREENINFO){struct fb_var_screeninfo *v=arg;if(v->bits_per_pixel!=(unsigned)fw_depth()){errno=EINVAL;return -1;}return 0;}
  if(request==FBIO_WAITFORVSYNC){frame_done();return 0;}
  if(request==FBIOPAN_DISPLAY||request==FBIOPUTCMAP||request==FBIOGETCMAP||request==FBIOBLANK)return 0;
  register long r0 asm("r0")=fd;register long r1 asm("r1")=request;register void *r2 asm("r2")=arg;register long r7 asm("r7")=54;

@@ -87,6 +87,19 @@ after that. Unless a change says otherwise, it has been tested only in the PC em
   hardware tests.
 - New screenshots from the emulator at 1024x600 in `docs/screenshots/`.
 
+## Firmware draws at 16 bpp (after salesforcedoc/rbpi4b)
+
+- The player now draws in its own stock format, RGB565, instead of the 32-bit ARGB upstream patched in.
+  `RX3_FW_BPP=32` (read when `build-rootfs.sh` builds the chroot) brings the old depth back. `patch-player.py` and
+  `/etc/directfbrc` follow the setting, and `fbshim.c` reads the depth back from the player, so they always agree.
+- The shim compares rows in 16 bits and widens only the changed ones to ARGB in the snapshot. The presenter, the
+  touch bridge and the controller bridge read only the snapshot, so they are unchanged.
+- The touch bridge and the controller bridge now read the snapshot instead of the live frame.
+- The shim logs its compare-and-copy time, changed rows per frame and frames per 100 s, at 600, 1200, 2400... frames.
+- In the emulator: the same picture, and about 6 % less CPU per frame (qemu on a PC hides the memory saving).
+  rbpi4b measured 67 % of a core at 32 bpp and 36 % at 16 bpp on a Pi 4. **Still to measure here on a Pi.**
+- `pc/fw-depth.sh 16|32` switches an already built PC chroot.
+
 ## Still to check on a Pi
 
 - The 1024x600 HDMI panel: EDID, `RX3_DISPLAY=hdmi` and the USB touch axes.
@@ -94,3 +107,4 @@ after that. Unless a change says otherwise, it has been tested only in the PC em
 - POWER OFF, and EJECT with a real stick (holding it, then removing it).
 - The new FLX4 combos and the VINYL / SLIP / Q buttons with the real firmware timing.
 - `install-rx3.sh` with `--fit fit --filter area-sharp`.
+- The CPU saving of the 16 bpp firmware depth.

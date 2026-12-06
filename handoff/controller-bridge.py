@@ -55,6 +55,9 @@ def analog(key, ch, v): send(key, 4, ch, 0, v)
 # the first two regions have 75/75 lit pixels on deck versus 204/0 in the library. Reading the
 # firmware's own 1280x800 picture is self-correcting, unlike tracking screen changes we cannot all see.
 FW_FB = ROOT + '/dev/fb0'
+# The shim's 32-bit snapshot of the last finished frame (fb-frame.h: after the 1280x800x4 live area), which stays 32-bit
+# when the firmware draws at 16 bpp. An older shim has no snapshot: read the live picture then.
+FW_SNAP = 1280 * 800 * 4
 # Pi-tested 5 Nov 2026: only these two label regions remain stable on the main deck.
 # Actual white-pixel counts: deck 75/75; library 204/0. The old additional
 # regions returned 0/0 on the deck and prevented BROWSE from opening by knob.
@@ -63,10 +66,11 @@ def deck_showing():
     try: fd = os.open(FW_FB, os.O_RDONLY)
     except OSError: return False
     try:
+        base = FW_SNAP if os.fstat(fd).st_size >= 2 * FW_SNAP + 4096 else 0
         for (x0, y0, x1, y1), expect in DECK_LABELS:
             lit = 0
             for y in range(y0, y1):
-                row = os.pread(fd, (x1 - x0) * 4, (y * 1280 + x0) * 4)   # BGRX
+                row = os.pread(fd, (x1 - x0) * 4, base + (y * 1280 + x0) * 4)   # BGRX
                 lit += sum(1 for k in range(0, len(row) - 3, 4) if row[k] > 170 and row[k + 1] > 170 and row[k + 2] > 170)
             if abs(lit - expect) > expect // 4: return False
         return True

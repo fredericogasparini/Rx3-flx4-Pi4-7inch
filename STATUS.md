@@ -94,6 +94,7 @@ There are two levels of testing here:
 - SMART CFX turns the effect on/off; SHIFT + SMART CFX cycles (upstream: SMART CFX cycled).
 - SHIFT + jog is SEARCH (upstream: fast search ×10); SHIFT + 1/2X / 2X are DELETE / MEMORY (upstream: search).
 - The level meters use the fork's peak hold and LED thresholds.
+- The firmware draws at 16 bpp, its stock depth (upstream: 32). `RX3_FW_BPP=32` restores it.
 
 ## Still to check on a Pi
 
@@ -102,6 +103,7 @@ There are two levels of testing here:
 - POWER OFF and EJECT with a real stick.
 - The crossfader sound in THRU and on curve 2, and the level meters next to rekordbox on the real audio path.
 - `install-rx3.sh` with the fork's `--fit` and `--filter` options.
+- The CPU saving of drawing at 16 bpp (`RX3_FW_BPP`), and that the picture has no 16-bit artifacts on the panel.
 
 ## Known issues
 

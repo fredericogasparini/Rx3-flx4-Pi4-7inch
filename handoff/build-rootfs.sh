@@ -93,7 +93,11 @@ echo "1.19" > $R/tmp/smdj.rev; echo "1.19 [1.19:1.19]" > $R/tmp/smdj2.rev
 echo "== asound.conf"
 cp -f $H/asound.conf $R/etc/asound.conf
 echo "== directfbrc"
-cat > $R/etc/directfbrc <<'DFB'
+# The depth must match the player's own layer format (patch-player.py, RX3_FW_BPP) or DirectFB refuses the layer.
+if [ "${RX3_FW_BPP:-16}" = 16 ]; then DFB_DEPTH='depth=16
+pixelformat=RGB16'; else DFB_DEPTH='depth=32
+pixelformat=ARGB'; fi
+cat > $R/etc/directfbrc <<DFB
 system=fbdev
 fbdev=/dev/fb0
 no-vt
@@ -102,7 +106,6 @@ no-cursor
 no-sighandler
 no-deinit-check
 mode=1280x800
-depth=32
-pixelformat=ARGB
+$DFB_DEPTH
 DFB
 echo "== done"; du -sh $R

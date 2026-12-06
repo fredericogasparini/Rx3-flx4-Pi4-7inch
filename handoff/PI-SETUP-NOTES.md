@@ -121,6 +121,18 @@ Measured with `vcgencmd pmic_read_adc` (VDD_CORE current x volt, 15 s averages),
 - Results at 2.0 GHz: deck screen empty gui 12.5 % core 1.31 W; library 23.5 %; deck loaded paused 23.5 %;
   playing 71 % 2.06 W; library while playing 44.5 % 1.88 W. RX3_FW_FPS=30 playing: gui 36 %, 1.61 W; 40: 49.5 %.
 
+## Firmware depth 16 bpp (2026-12-06)
+
+- Stock rbp asks DirectFB for DSPF_RGB16 (DS_HW_Core_Layer_Create, movw/movt r3 at VA 0x1a3ab8 / 0x1a3ac0:
+  0xe3003801 / 0xe3403020); upstream patched it to DSPF_RGB32 (0xe3003c03 / 0xe3403040). RX3_FW_BPP (default 16)
+  picks one in patch-player.py and the matching depth/pixelformat in /etc/directfbrc (build-rootfs.sh).
+- fbshim reads the word at 0x1a3ab8 to learn the depth. At 16 it reports a 1280x800x16 RGB565 fb, keeps a private
+  16-bit shadow for the row compare, and widens changed rows (bit replication, alpha 0xff) into the ARGB snapshot
+  at RX3_FB_SNAP, so fb-present / touch-bridge / controller-bridge see the same layout at either depth.
+- PC (qemu-user, deck screen, both decks playing): 32 bpp 180 % at ~59 fps; 16 bpp 141-163 % at 50-56 fps, about
+  6 % less per frame. rbpi4b on a Pi 4: 67 % -> 36 % of a core. Their known artifact (deck-1 bottom strip right
+  edge faint) was not seen here; the grey band at the panel bottom on some screens is the firmware's, at 32 too.
+
 ## Button lights from the firmware (2026-10-01)
 
 - The firmware's panel LEDs normally go to two panel microcontrollers over SPI (/dev/subucom_spi1.0, 2.0 + _rdy3/4).
