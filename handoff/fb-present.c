@@ -299,16 +299,54 @@ static void ui_frame(int took,int all,const struct ui_state *st){
  cfx_draw();
  db_draw();
 }
+/* ---- Status badge at the foot of the side column: empty while all is well, otherwise the worst problem, read every
+   2 s. AUDIO STOP: the firmware's audio thread stopped writing (the shim writes "stopped" to <chroot>/tmp/rx3-audio;
+   the watchdog restarts the player unless RX3_AUTO_RESTART=0). LOW POWER / THROTTLED: bits 0 (under-voltage now)
+   and 2 (throttled now) of the Pi firmware's get_throttled. HOT: the SoC at 75 C or more, red from 80 C, where a
+   Pi 4 starts throttling. RX3_STATUS_TEST=audio|power|throttled|warm|hot shows one, to check the look. */
+enum {ST_OK,ST_WARM,ST_HOT,ST_THROTTLED,ST_POWER,ST_AUDIO};
+static int status_code,status_temp;static long status_next;
+static int status_poll(void){
+ long t=now_us();if(t<status_next)return 0;status_next=t+2000000;
+ int code=ST_OK,mc=0;
+ {FILE *f=fopen("/sys/class/thermal/thermal_zone0/temp","r");if(f){if(fscanf(f,"%d",&mc)!=1)mc=0;fclose(f);}}
+ if(mc>=75000)code=mc>=80000?ST_HOT:ST_WARM;
+ {FILE *f=fopen("/sys/devices/platform/soc/soc:firmware/get_throttled","r");unsigned th=0;
+  if(f){if(fscanf(f,"%x",&th)!=1)th=0;fclose(f);}
+  if(th&4)code=ST_THROTTLED;if(th&1)code=ST_POWER;}
+ {char a[16]={0};FILE *f=fopen(RX3_ROOT_PATH "/tmp/rx3-audio","r");if(f){if(fscanf(f,"%15s",a)!=1)a[0]=0;fclose(f);}
+  if(!strcmp(a,"stopped"))code=ST_AUDIO;}
+ const char *e=getenv("RX3_STATUS_TEST");
+ if(e&&*e){static const char *n[]={"","warm","hot","throttled","power","audio"};for(int i=1;i<6;i++)if(!strcmp(e,n[i]))code=i;if(!mc)mc=81000;}
+ int temp=code==ST_WARM||code==ST_HOT?mc/1000:0;
+ if(code==status_code&&temp==status_temp)return 0;
+ if(code!=status_code)fprintf(stderr,"presenter: status %s\n",(const char*[]){"ok","warm","hot","throttled","under-voltage","audio stopped"}[code]);
+ status_code=code;status_temp=temp;return 1;}
+static void status_draw(void){
+ int x,y,w,h;if(!ui_col_status_rect(&L,&x,&y,&w,&h))return;
+ box(x,y,w,h,0x000000);if(status_code==ST_OK)return;
+ uint32_t bg=status_code==ST_WARM?0xe0a000:0xc82828;box(x,y,w,h,bg);
+ char t1[8],t2[8];
+ switch(status_code){
+  case ST_AUDIO:strcpy(t1,"AUDIO");strcpy(t2,"STOP");break;
+  case ST_POWER:strcpy(t1,"LOW");strcpy(t2,"POWER");break;
+  case ST_THROTTLED:strcpy(t1,"CPU");strcpy(t2,"SLOW");break;
+  default:strcpy(t1,"HOT");snprintf(t2,sizeof t2,"%dC",status_temp);}
+ int size=h*3/10;if(size<9)size=9;
+ text_into(chrome,L.LW,L.LW,L.LH,x+w/2,y+h*3/10,t1,size,0xffffff);
+ text_into(chrome,L.LW,L.LW,L.LH,x+w/2,y+h*7/10,t2,size,0xffffff);}
 /* Side column (pi-controls.h): drawn into the chrome at the panel's resolution, redrawn when the lit or pressed
-   button changes. Returns 1 when it changed (the caller then refreshes the rows). */
+   button or the status badge changes. Returns 1 when it changed (the caller then refreshes the rows). */
 static int col_draw(const struct ui_state *st){
  static unsigned last=~0u;if(!L.nw)return 0;
- int active=ui_nav_active(ui_scr,st->ui_nav);unsigned sig=(unsigned)(active+1)|(st->pressed&0x3ff)<<4;
+ int active=ui_nav_active(ui_scr,st->ui_nav);status_poll();
+ unsigned sig=(unsigned)(active+1)|(st->pressed&0x3ff)<<4|(unsigned)status_code<<14|(unsigned)status_temp<<17;
  if(sig==last)return 0;last=sig;
  for(int k=0;k<UI_COL_N;k++){int x,y,w,h,i=ui_col_item[k];ui_col_rect(&L,k,&x,&y,&w,&h);
   int on=i==active,down=(st->pressed>>i)&1;uint32_t face=on?UI_BLUE:down?UI_DOWN:UI_FILL;
   box(x,y,w,h,face);if(!on){box(x,y,w,1,UI_EDGE);box(x,y+h-1,w,1,UI_EDGE);box(x,y,1,h,UI_EDGE);box(x+w-1,y,1,h,UI_EDGE);}
   icon_into(chrome,L.LW,x,y,w,h,i,on?0xffffff:UI_INK,face,w/40.0);}
+ status_draw();
  return 1;
 }
 /* RX3_FILTER=area / area-sharp (scale-kernel.h): separable kernels, vertical then horizontal, per changed row. */
@@ -557,6 +595,7 @@ int main(int argc,char**argv){
   /* The in-frame UI's own inputs: buttons under a finger, a hold's progress, the last top-bar button. */
   unsigned uistate=state->pressed^(state->hold_progress<<12)^((unsigned)state->ui_nav<<24);
   int btnchg=uistate!=drawn,moved=curx!=last_curx||cury!=last_cury;
+  if(L.nw&&status_poll())btnchg=1;   /* the status badge changes on a still screen too */
   if(!newframe&&!btnchg&&!moved&&!first&&!startup_refresh){
    if(have_snap){struct timespec ts={0,4000000};syscall(SYS_futex,seqp,FUTEX_WAIT,seq,&ts,0,0);}   /* a frame, or 4 ms for the buttons/cursor */
    else wait_vblank(dst);

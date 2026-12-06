@@ -192,14 +192,24 @@ static int ui_item_at(int screen,int eject_slot,int bar,int fx,int fy){
 }
 /* ---- Side column: where the panel has spare width (layout nw > 0), the buttons stand in a column right of the
    picture, drawn by the presenter at the panel's resolution: the top bar's five plus MENU (held: UTILITY, the
-   firmware times it) and SHORTCUT. Same style and selection blue as the in-frame UI. Logical pixels. */
+   firmware times it) and SHORTCUT. Same style and selection blue as the in-frame UI. Logical pixels. Under them, a
+   shorter slot for the status badge (fb-present.c), empty while all is well; it is always reserved so the buttons
+   never move. */
 #define UI_COL_N 7
 static const int ui_col_item[UI_COL_N]={UI_SOURCE,UI_BROWSE,UI_TAGLIST,UI_PLAYLIST,UI_SEARCH,UI_MENU,UI_SHORTCUT};
+/* Button width and height, status slot height and the gap: even spacing, top and bottom included. */
+static void ui_col_metrics(const struct layout *L,int *bw,int *bh,int *sh,int *gap){
+ *bw=L->nw-14;if(*bw>56)*bw=56;*bh=L->LH*62/600;if(*bh>*bw*5/4+8)*bh=*bw*5/4+8;
+ *sh=*bh*2/3;*gap=(L->LH-UI_COL_N**bh-*sh)/(UI_COL_N+2);}
 static int ui_col_rect(const struct layout *L,int k,int *x,int *y,int *w,int *h){
  if(!L->nw||k<0||k>=UI_COL_N)return 0;
- int bw=L->nw-14;if(bw>56)bw=56;int bh=L->LH*62/600;if(bh>bw*5/4+8)bh=bw*5/4+8;
- int gap=(L->LH-UI_COL_N*bh)/(UI_COL_N+1);             /* even spacing, top and bottom included */
+ int bw,bh,sh,gap;ui_col_metrics(L,&bw,&bh,&sh,&gap);
  *w=bw;*h=bh;*x=L->nx+(L->nw-bw)/2;*y=gap+k*(bh+gap);return 1;}
+/* The status badge's slot, under the last button. */
+static int ui_col_status_rect(const struct layout *L,int *x,int *y,int *w,int *h){
+ if(!L->nw)return 0;
+ int bw,bh,sh,gap;ui_col_metrics(L,&bw,&bh,&sh,&gap);
+ *w=bw;*h=sh;*x=L->nx+(L->nw-bw)/2;*y=gap+UI_COL_N*(bh+gap);return 1;}
 static int ui_col_at(const struct layout *L,int lx,int ly){
  int x,y,w,h;for(int k=0;k<UI_COL_N;k++)if(ui_col_rect(L,k,&x,&y,&w,&h)&&lx>=x&&lx<x+w&&ly>=y&&ly<y+h)return ui_col_item[k];
  return -1;}

@@ -130,6 +130,22 @@ Measured with `vcgencmd pmic_read_adc` (VDD_CORE current x volt, 15 s averages),
   0xf0002). shape_folded() is the same loop plus a Latin-1 fold table. Hook point from Tratosca/rx3-toolkit's
   search-latin module.
 
+## Status badge (2026-12-06)
+
+- fb-present.c status_poll() every 2 s: thermal_zone0 (>= 75 C amber, >= 80 C red), /sys/devices/platform/soc/
+  soc:firmware/get_throttled (bit 0 under-voltage now, bit 2 throttled now; missing = ignored), and
+  <chroot>/tmp/rx3-audio ("stopped" / "ok", written by control-shim.c watch_audio). Drawn into the chrome under the
+  side column (pi-controls.h ui_col_status_rect); a change forces a redraw even on a still screen.
+- RX3_STATUS_TEST=warm|hot|throttled|power|audio forces one (temperature shown as 81 C when the PC has none).
+
+## Track-loaded wave (2026-12-06)
+
+- FLX4 note 0x9F, channel byte = deck - 1, 0x7F plays the controller's own load animation (a wave along the pad mode
+  buttons and pads); 0x00 resets it, so the bridge sends 00 then 7F. Needs the keep-alive running like every LED.
+- /tmp/rx3-leds now ends with two u32 load counters after the two levels: control-shim.c put_loads() counts each
+  "isLoaded && !isLoading" rising edge (DjEngineIF 0x4518c / 0x4523c), only once the PlayEngine (0x011497d0) exists.
+  LED Load (29) is lit on empty decks too, so it cannot tell a loaded deck.
+
 ## Tempo fader in whole BPM (2026-12-06)
 
 - DjEngineIF::setTempoSlider(ch, float s) at 0x45e6c has one caller, PlayerInnards::onKey_TempoSlider (key 0x4109,

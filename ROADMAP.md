@@ -31,18 +31,18 @@ PAD FX2. The original plan:
 | **`/dev/gpiodrv` off the SD card** | The firmware keeps writing GPIO bytes to a regular file on the SD card; bind it to a small tmpfs file like `/dev/fb0` | S |
 | **Quantize at start-up** | Deck 1 starts with quantize on, deck 2 off. Make it a setting (`RX3_QUANTIZE=on/off/firmware`) applied when the engine is up | S |
 | **Merge `perf` into `7inch`** | `perf` is `7inch` plus the display/heat work and is what runs on the rig; fold it back so there is one touch branch | S |
-| **Status/temperature on screen** | Show throttling, under-voltage and "audio stopped" as a small sidebar indicator instead of only in logs | S |
+| ~~**Status/temperature on screen**~~ | Done in the fork: a badge at the foot of the side column (AUDIO STOP, LOW POWER, CPU SLOW, HOT) | S |
 
 ## Phase 2 — Controller completeness
 
 | Item | Why | Effort |
 |---|---|---|
-| Unmapped SHIFT layer | Beat jump size on SHIFT + pads 7/8. *Fork: SHIFT + jog (SEARCH), SHIFT + 1/2X / 2X (DELETE / MEMORY), SHIFT + BEAT ◀ / ▶ (AUTO / TAP) and SHIFT + SMART CFX done. SHIFT + CUE, SHIFT + BEAT FX ON and SHIFT + browse turn **dropped**.* | S |
+| Unmapped SHIFT layer | ~~Beat jump size on SHIFT + pads 7/8~~ (**dropped**). *Fork: SHIFT + jog (SEARCH), SHIFT + 1/2X / 2X (DELETE / MEMORY), SHIFT + BEAT ◀ / ▶ (AUTO / TAP) and SHIFT + SMART CFX done. SHIFT + CUE, SHIFT + BEAT FX ON and SHIFT + browse turn **dropped**.* | S |
 | ~~SLIP LOOP pad mode~~ | Done upstream in v1.4.0: PAD FX 1 (Slip Loop ↔ Release FX) | S |
-| Remaining lights | Track-loaded lights (`0x9F`). *Fork: SMART CFX and SMART FADER lights done.* | S |
+| ~~Remaining lights~~ | Done in the fork: track-loaded wave (`0x9F`), SMART CFX and SMART FADER lights | S |
 | MASTER TEMPO / VINYL mode | No FLX4 control. *Fork: VINYL (and SLIP, QUANTIZE) are touch buttons in each deck's title bar; a MASTER TEMPO button was **dropped**.* | S |
 | ~~DDJ-400 on hardware~~ | Done upstream: tested on a Pi 4 (v1.3.1) | S |
-| Key map as data | Move the mapping into a per-controller table file so other controllers need no code | M |
+| ~~Key map as data~~ | **Dropped** | — |
 
 ## Phase 3 — Robustness and long sessions
 
@@ -60,7 +60,7 @@ PAD FX2. The original plan:
 |---|---|---|
 | Recording | The REC tab is there; where does the firmware write, and can it reach a stick through the overlay? *Kept for some day.* | M |
 | ~~MIC / AUX~~ | **Dropped** | — |
-| Device Library Plus sticks | Firmware 1.19 reads only the classic `export.pdb`; sticks exported for Device Library Plus only show nothing. Convert or document | M |
+| ~~Device Library Plus sticks~~ | **Not applicable**: no XDJ-RX3 firmware reads Device Library Plus / OneLibrary; export the stick in the classic format (`export.pdb`) | — |
 | ~~PRO DJ LINK / rekordbox link~~ | **Dropped** | — |
 | Sampler / pad FX | The RX3 has no sampler pads; an engine-side sampler would be new work | L |
 

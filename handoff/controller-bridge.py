@@ -474,7 +474,7 @@ class FirmwareLeds:
     def __init__(self): self.data = None; self.seq = None; self.blink_start = {}
     def read(self):
         try:
-            with open(self.PATH, 'rb') as f: d = f.read(16 + 64 * 16 + 8)
+            with open(self.PATH, 'rb') as f: d = f.read(16 + 64 * 16 + 16)
         except OSError: self.data = None; return False
         if len(d) < 16 + 64 * 16 or d[:4] != b'RXL1': self.data = None; return False
         self.data = d; return True
@@ -482,6 +482,10 @@ class FirmwareLeds:
         # Mixer channel level in dB (DjEngineIF::getInputChLevelMono), published after the LED table.
         o = 16 + 64 * 16 + 4 * (deck - 1)
         return struct.unpack_from('<i', self.data, o)[0] if len(self.data) >= o + 4 else None
+    def loads(self, deck):
+        # Loads finished on this deck so far (control-shim.c put_loads), after the two levels; None from an older shim.
+        o = 16 + 64 * 16 + 8 + 4 * (deck - 1)
+        return struct.unpack_from('<I', self.data, o)[0] if len(self.data) >= o + 4 else None
     def rgb(self, led_id, deck):
         o = 16 + (led_id * 2 + deck - 1) * 8; return tuple(self.data[o + 3:o + 6])
     def active(self, led_id, deck, now=None):
@@ -575,6 +579,15 @@ led_sent = {}
 def led_set(status, note, on):
     if led_sent.get((status, note)) != on: led_sent[(status, note)] = on; led(status, note, on)
 previous_pad_layer = {1: None, 2: None}
+# The controller's own "track loaded" animation (a wave along the pad mode buttons and pads, as rekordbox plays it):
+# note 0x9F / deck - 1, 0x7F; 0x00 first so that loading another track plays it again (Mixxx's FLX4 and DDJ-400 scripts).
+loads_seen = {1: None, 2: None}
+def track_loaded_wave(d):
+    n = firmware_leds.loads(d)
+    if n is None: return
+    if loads_seen[d] is not None and n != loads_seen[d]:
+        midi_write(bytes([0x9F, d - 1, 0x00, 0x9F, d - 1, 0x7F]))
+    loads_seen[d] = n
 def led_loop():
     time.sleep(1.0)
     for d in (1, 2): show_pad_mode(d)
@@ -603,6 +616,7 @@ def led_loop():
         loops, fx, decks = firmware_leds.shared_lights(now=now); led_set(0x94, 0x47, fx); led_set(0x95, 0x47, fx)
         for d in (1, 2):
             show_pad_mode(d)
+            track_loaded_wave(d)
             vu = meter_value(meter_db(d, now))
             if led_sent.get(('vu', d)) != vu: led_sent[('vu', d)] = vu; midi_write(bytes([0xB0 + d - 1, 0x02, vu]))
             for led_id, n in DECK_LEDS.items(): led_set(0x90 + d - 1, n, decks[d][led_id])

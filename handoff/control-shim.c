@@ -65,7 +65,8 @@ static void query_state(void){
    (0 = unlit, else 1-based Led). Led: +16 state (1 lit, 2 blinking), +20 brightness (0 full, 1 dim), +28 blink period
    in ms, +40..42 RGB. Published per id and deck, 8 bytes: present, state, brightness, r, g, b, period lo, hi.
    After the table: the two mixer channels' levels as int32 (djengine::DjEngineIF::getInputChLevelMono, the value
-   ui::Mixer::MonoLvMeter turns into the RX3's channel meter), for the controller's VU meters. */
+   ui::Mixer::MonoLvMeter turns into the RX3's channel meter), for the controller's VU meters; then, per deck, a u32
+   count of finished loads (put_loads), so the bridge can play the controller's "track loaded" pad animation. */
 extern int sscanf(const char*,const char*,...);
 #define VT_PANELCOM (0x4cfb08+8)
 #define VT_LEDMGR (0x4d5e60+8)
@@ -104,15 +105,29 @@ static void put_levels(unsigned char *o){
  if(!*(void *volatile *)0x011493c0){for(int k=0;k<8;k++)o[k]=0;return;}
  for(int ch=0;ch<2;ch++){long v=level(0,ch);for(int k=0;k<4;k++)o[ch*4+k]=(unsigned long)v>>(8*k);}
 }
+/* Loads finished per deck: the deck turns "loaded and not loading" (DjEngineIF::isLoaded 0x4518c, isLoading 0x4523c).
+   Loading another track over one goes through "loading", so it counts too. Only once the PlayEngine exists
+   (0x011497d0): before that the getters would create it from this thread. */
+static void put_loads(unsigned char *o){
+ static unsigned count[2];static char ready_before[2];
+ if(*(void *volatile *)0x011497d0){
+  int (*loaded)(void*,int)=(void*)0x4518c,(*loading)(void*,int)=(void*)0x4523c;void *eng=*(void**)0x011492d8;
+  for(int ch=0;ch<2;ch++){char ready=loaded(eng,ch)&&!loading(eng,ch);if(ready&&!ready_before[ch])count[ch]++;ready_before[ch]=ready;}
+ }
+ for(int ch=0;ch<2;ch++)for(int k=0;k<4;k++)o[ch*4+k]=count[ch]>>(8*k);
+}
 /* The firmware's audio thread writes its outputs continuously. Once (2026-10-02) it was found spinning in a SIGSEGV
    loop in playengine::BeatSync::checkPrecision (null+0x24), its handler returning to the faulting instruction, and
-   all audio stopped for good; the trigger is unknown. Say so in the player log when the writes stop. */
+   all audio stopped for good; the trigger is unknown. Say so in the player log when the writes stop, and write
+   "stopped" / "ok" to /tmp/rx3-audio for the presenter's status badge. */
 extern long long rx3_last_audio_write;extern long long rx3_now_us(void);
 static void watch_audio(void){
  static int stalled;long long last=rx3_last_audio_write;if(!last)return;
  int now_stalled=rx3_now_us()-last>3000000;
  if(now_stalled&&!stalled){const char m[]="RX3 audio: the firmware's audio thread has stopped writing for 3 s (crash loop?); restart the player\n";write(2,m,sizeof(m)-1);}
  if(!now_stalled&&stalled){const char m[]="RX3 audio: the firmware's audio thread is writing again\n";write(2,m,sizeof(m)-1);}
+ if(now_stalled!=stalled){int fd=open("/tmp/rx3-audio",O_WRONLY|O_CREAT|O_TRUNC,0644);
+  if(fd>=0){if(now_stalled)write(fd,"stopped\n",8);else write(fd,"ok\n",3);close(fd);}}
  stalled=now_stalled;
 }
 static void put_dec(char *m,int *k,unsigned v,int hex){char d[12];int q=0;do{d[q++]="0123456789abcdef"[v%(hex?16:10)];v/=hex?16:10;}while(v);while(q)m[(*k)++]=d[--q];}
@@ -128,14 +143,14 @@ static void *led_thread(void *unused){
   t=", maps ";while(*t)m[k++]=*t++;put_dec(m,&k,nregions,0);m[k++]='/';put_dec(m,&k,scanned,0);m[k++]='/';put_dec(m,&k,hits,0);
   m[k++]=')';m[k++]='\n';write(2,m,k);}
  int fd=open("/tmp/rx3-leds",O_WRONLY|O_CREAT|O_TRUNC,0644);if(fd<0)return 0;
- static unsigned char a[16+LED_IDS*2*8+8],b[sizeof(a)],last[sizeof(a)];unsigned seq=0;
+ static unsigned char a[16+LED_IDS*2*8+16],b[sizeof(a)],last[sizeof(a)];unsigned seq=0;
  a[0]='R';a[1]='X';a[2]='L';a[3]='1';a[8]=LED_IDS;
  for(;;){
   usleep(20000);watch_audio();
   /* The firmware clears and refills the table every 20 ms; publish only a state seen twice in a row. */
   snapshot_leds(mgr,a+0);usleep(1500);for(int k=0;k<16;k++)b[k]=a[k];snapshot_leds(mgr,b);
   if(memcmp(a+16,b+16,LED_IDS*2*8))continue;
-  put_levels(a+16+LED_IDS*2*8);
+  put_levels(a+16+LED_IDS*2*8);put_loads(a+16+LED_IDS*2*8+8);
   if(!memcmp(a+16,last+16,sizeof(a)-16))continue;
   seq++;a[4]=seq;a[5]=seq>>8;a[6]=seq>>16;a[7]=seq>>24;pwrite(fd,a,sizeof(a),0);for(unsigned k=0;k<sizeof(a);k++)last[k]=a[k];
  }

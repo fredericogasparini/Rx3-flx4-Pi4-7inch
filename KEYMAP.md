@@ -50,6 +50,8 @@ The FLX4's lights follow the firmware's own LEDs, with the timing rekordbox uses
 - A paused CUE blinks every 500 ms.
 - BEAT FX ON/OFF stays lit while an effect is on (the FLX4 blinks it by itself).
 - SMART CFX is lit while a COLOR FX is on, and SMART FADER while the crossfader is on a curve.
+- Loading a track plays the FLX4's own "track loaded" wave along that deck's pad mode buttons and pads, as in
+  rekordbox **(fork)**.
 - The level meters hold the peak and light like rekordbox does: about 4 of 5 LEDs on a loud track at trim centre,
   with the top LED on peaks.
 
@@ -96,6 +98,9 @@ The FLX4's lights follow the firmware's own LEDs, with the timing rekordbox uses
 - **Side column** **(fork)**, when `RX3_FIT=fit` leaves spare width (1024x600: 64 px): SOURCE, BROWSE, TAG LIST,
   PLAYLIST, SEARCH, MENU (hold: UTILITY) and SHORTCUT. The button for the current screen is lit in the RX3's
   selection blue. Without spare width, the first five sit along the top of the picture.
+- **Status badge** **(fork)** at the foot of the side column, empty while all is well: **AUDIO STOP** (the firmware's
+  audio stopped), **LOW POWER** (under-voltage), **CPU SLOW** (throttling), **HOT nn C** (amber from 75 °C, red from
+  80 °C).
 - **VINYL / SLIP / Q** **(fork)** at the right end of each deck's title bar: the jog mode, SLIP and QUANTIZE for that
   deck, lit from the firmware's own LEDs.
 - **COLOR FX** **(fork)** on the "Bars" row of the DECK 1 / DECK 2 boxes: the selected effect, blue while it is on.

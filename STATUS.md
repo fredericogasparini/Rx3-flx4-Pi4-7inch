@@ -31,10 +31,13 @@ There are two levels of testing here:
 - SHIFT + BEAT ▶ / ◀: TAP / AUTO.
 - SMART FADER: crossfader THRU ↔ curve 2, with its light. The keys reach the firmware; the sound was not checked.
 - Lights with rekordbox's timing (loops, loop adjust, paused CUE).
+- The "track loaded" wave on the pads when a deck finishes loading (also when replacing a track).
 - Level meters: hold the peak and light like rekordbox (compared side by side with the same track).
 - QUANTIZE on at start on both decks.
 - SEARCH ignores accents (NINO finds NIÑO).
 - The TEMPO fader moves in whole BPM.
+- The status badge in the side column (shown with `RX3_STATUS_TEST`; the real temperature, throttling and
+  under-voltage readings need a Pi).
 - Unplugging and replugging the FLX4 keeps the crossfader curve, the pad modes and the chosen effects (several
   replugs in a row).
 

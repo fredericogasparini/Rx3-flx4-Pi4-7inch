@@ -148,6 +148,24 @@ after that. Unless a change says otherwise, it has been tested only in the PC em
 - A track without a beat grid keeps the fine steps. A track loaded with the fader off centre keeps the fader's
   percentage until the fader moves. `RX3_TEMPO_WHOLE_BPM=0` turns it off.
 
+## Track-loaded wave on the pads
+
+- When a deck finishes loading a track, the FLX4 plays its own "track loaded" wave along that deck's pad mode
+  buttons and pads, as rekordbox does (note `0x9F`, deck - 1, `0x7F`; message from Mixxx's FLX4 script).
+- `control-shim.c` counts finished loads per deck (`DjEngineIF::isLoaded` and `isLoading`) and publishes the counts
+  after the level meters in `/tmp/rx3-leds`. The bridge plays the wave when a count changes, so replacing a track
+  plays it too.
+
+## Status badge in the side column
+
+- A slot at the foot of the side column shows the worst problem, read every 2 s, and stays empty while all is well:
+  AUDIO STOP (the firmware's audio thread stopped writing), LOW POWER (under-voltage), CPU SLOW (throttling), HOT
+  (amber from 75 °C, red from 80 °C, where a Pi 4 throttles).
+- The presenter reads `/sys/class/thermal/thermal_zone0/temp`, the Pi firmware's `get_throttled` (bits 0 and 2) and
+  `<chroot>/tmp/rx3-audio`, which `control-shim.c` now writes when the audio stops and starts again. The column's
+  gaps shrink a little to make room (20 px to 13 px at 600 px high).
+- `RX3_STATUS_TEST=warm|hot|throttled|power|audio` shows one badge, to check the look.
+
 ## Guide for contributors and agents
 
 - `AGENTS.md` (read by Claude Code through `CLAUDE.md`): the rules (no Pioneer material in git, never flash), the
