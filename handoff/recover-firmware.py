@@ -70,4 +70,4 @@ for archive_name,folder in [('pdj.tar.gz','player'),('gui.tar.gz','gui')]:
 rbp=out/'player/pdj/rbp'
 assert hashlib.sha256(rbp.read_bytes()).hexdigest()=='60bcbd8876116bf09f0d8f747f95d7c7d3081ebd39d6fe14d56005a22f7f3b09'
 print('Verified original player:',rbp)
-print('Next: python3 extract_cramfs.py; read ASTRA-PROMPT.md before any deployment.')
+print('Next: python3 extract_cramfs.py; see PI-SETUP-NOTES.md before any deployment.')

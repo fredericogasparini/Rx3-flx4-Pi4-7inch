@@ -1,10 +1,11 @@
 #ifndef PI_CONTROLS_H
 #define PI_CONTROLS_H
 /* Shared geometry and controls for the presenter (fb-present.c) and the touch bridge (touch-bridge.c).
-   The complete 1280x800 firmware picture fills the panel; the touch buttons standing in for RX3 hardware (SOURCE,
-   BROWSE, ..., USB STOP, power) are drawn into the firmware picture itself, in places the firmware leaves empty (the
-   in-frame UI below). Everything else (deck faders, levels, crossfader, cue buttons, browse/load/play keys) lives on
-   the DDJ-FLX4 or on the firmware's own touch UI. */
+   The complete 1280x800 firmware picture fills the panel (or, with RX3_FIT=fit, keeps its shape). The touch buttons
+   standing in for RX3 hardware the controller lacks (SOURCE, BROWSE, TAG LIST, PLAYLIST, SEARCH, MENU, SHORTCUT,
+   USB STOP, power, VINYL / SLIP / QUANTIZE) are drawn into the firmware picture itself, in places the firmware leaves
+   empty (the in-frame UI below), or in a side column where the panel has spare width. Everything else lives on the
+   DDJ-FLX4 or on the firmware's own touch UI. */
 /* Override at build time: gcc -DRX3_ROOT_PATH='"/home/you/rx3-rootfs"' ... (install.sh does this). */
 #ifndef RX3_ROOT_PATH
 #define RX3_ROOT_PATH "/home/rx3/rx3-rootfs"
@@ -17,17 +18,19 @@
 #define FW_W 1280
 #define FW_H 800
 struct command {int key,operation,channel,value;float analog;int extra;};
-/* Shared between the touch bridge (writes) and the presenter (draws). level[], headphone_cue and shutdown_show are
-   unused leftovers kept in place. pressed: bit per in-frame UI item (UI_*) under a finger; shutdown_progress: 0-100
-   of the hold on EJECT or POWER OFF; ui_nav: the last of BROWSE, TAG LIST, PLAYLIST tapped (or -1). */
-struct ui_state {unsigned magic;float level[6];unsigned pressed;unsigned headphone_cue;int cursor_x,cursor_y,cursor_visible;unsigned shutdown_show,shutdown_progress;int ui_nav;};
+/* Shared between the touch bridge (writes) and the presenter (draws), in the file UI_STATE. Either one sets it up
+   when the magic does not match (a new or an older layout). pressed: bit per UI item (UI_*) under a finger;
+   cursor_*: the mouse pointer (touch-bridge --mouse); hold_progress: 0-100 of the hold on EJECT or POWER OFF;
+   ui_nav: the last of BROWSE, TAG LIST, PLAYLIST tapped (or -1). */
+#define UI_STATE_MAGIC 0x52583333
+struct ui_state {unsigned magic,pressed;int cursor_x,cursor_y,cursor_visible;unsigned hold_progress;int ui_nav;};
 struct layout {int W,H,rot,LW,LH,cx,cy,cw,ch,nx,nw;double s,sx,sy;};   /* nx,nw: the side button column (nw 0: none) */
 static struct layout make_layout(int W,int H,int rot){
  struct layout L;L.W=W;L.H=H;L.rot=rot;
  int sideways=rot==90||rot==270;L.LW=sideways?H:W;L.LH=sideways?W:H;
  L.cx=0;L.cy=0;L.cw=L.LW;L.ch=L.LH;L.nx=L.nw=0;
  /* RX3_FIT=fit keeps the firmware's 16:10 shape: the largest picture that fits, centred, with the spare width (or
-    height) left black (1024x600: 960x600 at 32,0). Unset or "stretch": the whole panel. */
+    height) left black. Unset or "stretch": the whole panel. */
  {const char*e=getenv("RX3_FIT");
   if(e&&!strcmp(e,"fit")){double s=(double)L.cw/FW_W;if((double)L.ch/FW_H<s)s=(double)L.ch/FW_H;
    int w=(int)(FW_W*s+0.5),h=(int)(FW_H*s+0.5);if(w>L.cw)w=L.cw;if(h>L.ch)h=L.ch;
@@ -37,7 +40,7 @@ static struct layout make_layout(int W,int H,int rot){
    if(L.LW-w>=48){L.cx=0;L.nx=w;L.nw=L.LW-w;}}
   else if(e&&*e&&strcmp(e,"stretch"))fprintf(stderr,"RX3_FIT=%s ignored: use fit or stretch\n",e);}
  L.sx=(double)L.cw/FW_W;L.sy=(double)L.ch/FW_H;
- L.s=L.sx; /* only for existing diagnostics; sampling uses sx / sy */
+ L.s=L.sx; /* for the start-up log line; sampling uses sx / sy */
  return L;
 }
 /* Panel pixel -> logical pixel (rotation only; the canvas covers the whole panel). */
@@ -71,27 +74,6 @@ static int rx3_deck_screen_visible(const unsigned char *fb){
   if(lit<75-18||lit>75+18)return 0;}
  return 1;
 }
-/* Deck buttons VINYL / SLIP / Q (after wilfredilagan/full-touch-ui-xdj-rx3, MIT, which has VINYL / SLIP / MT): at
-   the right end of each deck's title bar on the deck screen (bar y 584-633, deck 1 x 106-628, deck 2 640 px right).
-   A tap holds the deck's own key (JOG MODE, SLIP, QUANTIZE) while the finger is down; the presenter lights a button
-   from the firmware's LED for it (ids 3 Vinyl, 11 Slip, 12 Quantize in /tmp/rx3-leds). */
-enum {DB_VINYL,DB_SLIP,DB_Q,DB_N};
-static const int db_key[DB_N]={0x4104,0x4110,0x410b};
-static const int db_led[DB_N]={3,11,12};
-static const char *const db_label[DB_N]={"VINYL","SLIP","Q"};
-static const int db_w[DB_N]={60,50,40};
-#define DB_Y 588
-#define DB_H 42
-#define DB_GAP 4
-#define DB_RIGHT 622
-static void deck_button_rect(int deck,int i,int *x,int *y,int *w,int *h){
- int r=DB_RIGHT+640*(deck-1);for(int k=DB_N-1;k>i;k--)r-=db_w[k]+DB_GAP;
- *x=r-db_w[i];*y=DB_Y;*w=db_w[i];*h=DB_H;}
-/* The button (DB_*) at a firmware point, and its deck; -1 for none. */
-static int deck_button_at(int fx,int fy,int *deck){
- for(int d=1;d<=2;d++)for(int i=0;i<DB_N;i++){int x,y,w,h;deck_button_rect(d,i,&x,&y,&w,&h);
-  if(fx>=x&&fx<x+w&&fy>=y&&fy<y+h){*deck=d;return i;}}
- return -1;}
 /* ---- In-frame touch UI (after wilfredilagan/full-touch-ui-xdj-rx3, MIT) ----
    The presenter draws these into its copy of the firmware frame before scaling (so they scale with the picture, in
    the RX3's own flat style), and the touch bridge takes the touches on them instead of passing them to the firmware.
@@ -101,7 +83,9 @@ static int deck_button_at(int fx,int fy,int *deck){
      up has the RX3's selection blue. On the SEARCH screen the search field takes the header, so the same buttons
      stand in a column under the SEARCH tab instead.
    - EJECT: SOURCE screen, under MY SETTINGS MENU, for the highlighted stick; held 2 s like the RX3's USB STOP.
-   - POWER OFF: UTILITY screen header; held 3 s, then the Pi shuts down cleanly. */
+   - POWER OFF: UTILITY screen header; held 3 s, then the Pi shuts down cleanly.
+   - VINYL / SLIP / Q: each deck's title bar on the deck screen (below).
+   With a side column (layout nw > 0) the top-bar buttons live there instead of in the header. */
 enum {SCR_OTHER,SCR_DECK,SCR_BROWSE,SCR_SEARCH,SCR_SOURCE,SCR_UTILITY,SCR_SHORTCUT};
 enum {UI_SOURCE,UI_BROWSE,UI_TAGLIST,UI_PLAYLIST,UI_SEARCH,UI_NAV,UI_EJECT=UI_NAV,UI_POWER,UI_MENU,UI_SHORTCUT,UI_ITEMS};
 static const int ui_nav_key[UI_NAV]={0x201,0x202,0x203,0x204,0x205};
@@ -123,6 +107,27 @@ static int ui_count(const unsigned char *fb,int x0,int y0,int x1,int y1,int whit
  int n=0;for(int y=y0;y<y1;y+=2)for(int x=x0;x<x1;x+=2){const unsigned char *p=ui_px(fb,x,y);
   n+=white?(p[0]>170&&p[1]>170&&p[2]>170):(p[0]<8&&p[1]<8&&p[2]<8);}
  return n;}
+/* Deck buttons VINYL / SLIP / Q (after wilfredilagan/full-touch-ui-xdj-rx3, MIT, which has VINYL / SLIP / MT): at
+   the right end of each deck's title bar on the deck screen (bar y 584-633, deck 1 x 106-628, deck 2 640 px right).
+   A tap holds the deck's own key (JOG MODE, SLIP, QUANTIZE) while the finger is down; the presenter lights a button
+   from the firmware's LED for it (ids 3 Vinyl, 11 Slip, 12 Quantize in /tmp/rx3-leds). */
+enum {DB_VINYL,DB_SLIP,DB_Q,DB_N};
+static const int db_key[DB_N]={0x4104,0x4110,0x410b};
+static const int db_led[DB_N]={3,11,12};
+static const char *const db_label[DB_N]={"VINYL","SLIP","Q"};
+static const int db_w[DB_N]={60,50,40};
+#define DB_Y 588
+#define DB_H 42
+#define DB_GAP 4
+#define DB_RIGHT 622
+static void deck_button_rect(int deck,int i,int *x,int *y,int *w,int *h){
+ int r=DB_RIGHT+640*(deck-1);for(int k=DB_N-1;k>i;k--)r-=db_w[k]+DB_GAP;
+ *x=r-db_w[i];*y=DB_Y;*w=db_w[i];*h=DB_H;}
+/* The button (DB_*) at a firmware point, and its deck; -1 for none. */
+static int deck_button_at(int fx,int fy,int *deck){
+ for(int d=1;d<=2;d++)for(int i=0;i<DB_N;i++){int x,y,w,h;deck_button_rect(d,i,&x,&y,&w,&h);
+  if(fx>=x&&fx<x+w&&fy>=y&&fy<y+h){*deck=d;return i;}}
+ return -1;}
 /* The firmware drew deck d's title bar (grey 33 at its top edge, left of the buttons). */
 static int deck_bar_here(const unsigned char *fb,int d){
  int x,y,w,h;deck_button_rect(d,DB_VINYL,&x,&y,&w,&h);return fb&&ui_grey(ui_px(fb,x-8,586),33,4)&&ui_grey(ui_px(fb,x+w,629),33,4);}

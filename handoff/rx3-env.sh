@@ -21,7 +21,7 @@ RX3_UID="${RX3_UID:-$(id -u "$RX3_USER" 2>/dev/null || echo 1000)}"
 RX3_GID="${RX3_GID:-$( getent group video 2>/dev/null | cut -d: -f3)}"; : "${RX3_GID:=44}"
 rx3_gid_of(){  getent group "$1" 2>/dev/null | cut -d: -f3; }
 RX3_GROUPS="${RX3_GROUPS:-$(printf '%s,%s,%s' "$(rx3_gid_of audio)" "$(rx3_gid_of video)" "$(rx3_gid_of input)")}"
-# Optional per-machine settings (RX3_FB, RX3_ROTATE, RX3_FONT ...): see INSTALL.md "Display".
+# Optional per-machine settings (RX3_FB, RX3_ROTATE, RX3_FONT ...): see the README, "Configuration".
 [ -f "$RX3_HOME/rx3.conf" ] && . "$RX3_HOME/rx3.conf"
 # Installer-managed display choices can override the existing rx3.conf defaults.
 [ ! -f "$RX3_HOME/rx3-display.conf" ] || . "$RX3_HOME/rx3-display.conf"

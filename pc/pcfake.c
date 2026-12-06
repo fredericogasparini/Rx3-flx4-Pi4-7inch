@@ -1,4 +1,4 @@
-/* pcfake.c -- a fake 7" panel and touchscreen for mikayla-fox's host helpers on a PC.
+/* pcfake.c -- a fake panel and touchscreen for the host helpers (rx3-fb-present, rx3-touch-bridge) on a PC.
  *
  * Native (x86-64) LD_PRELOAD for rx3-fb-present and rx3-touch-bridge, which on the
  * Pi talk to a real /dev/fbN (the DSI panel) and a real /dev/input/eventN:

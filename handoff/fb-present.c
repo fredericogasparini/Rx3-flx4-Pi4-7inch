@@ -1,18 +1,13 @@
+/* rx3-fb-present: show the RX3 firmware's virtual 1280x800 screen on the real display, with the touch UI of
+   pi-controls.h drawn into it (and, where the panel has spare width, a side column of buttons).
+   Frames come from the player shim (fbshim.c): each time the firmware finishes drawing one, the shim copies it into
+   the snapshot half of the chroot's /dev/fb0 file (fb-frame.h) and wakes us. Only the rows that changed are taken,
+   drawn over (in-frame UI), scaled (bilinear, nearest, or the area kernels of scale-kernel.h: RX3_FILTER), rotated
+   in cache-sized tiles into a back buffer, and copied to the panel right after its vertical blank. Without shim
+   snapshots (an old shim) the live firmware picture is polled at the panel rate.
+   usage: rx3-fb-present <chroot fb file> [framebuffer] */
 #include <xf86drm.h>
 #include <xf86drmMode.h>
-/* RX3_V9_NAVY_SEARCH_KEYBOARD_VISUAL_ONLY */
-/* RX3_V7_HOLD_PROGRESS_VISUAL_ONLY */
-/* RX3_BUTTONS_PREMIUM_FADE_V6: visual-only trial */
-/* RX3_STARTUP_REPAINT_V4: first 120 s, every 2 s */
-/* RX3_TOP_BUTTONS_V3: trial, reversible */
-/* RX3_TOP_BUTTONS_V1: trial, reversible */
-/* rx3-fb-present: show the RX3 firmware's virtual 1280x800 screen on the real display, plus a sidebar of
-   touch buttons. Frames come from the player shim (fbshim.c): each time the firmware finishes drawing one,
-   the shim copies it into the snapshot half of the chroot's /dev/fb0 file (fb-frame.h) and wakes us. The
-   picture is scaled in two separable bilinear passes (each walking memory in order, unlike a rotated
-   per-pixel sample), rotated in cache-sized tiles into a back buffer, and copied to the panel right after
-   its vertical blank. Without shim snapshots (an old shim) the live firmware picture is polled at the panel
-   rate, as before. usage: rx3-fb-present <chroot fb file> [framebuffer] */
 #include <stdint.h>
 #include <glob.h>
 #include <limits.h>
@@ -55,7 +50,6 @@ static void text_into(uint32_t *dst,int stride,int dw,int dh,int cx,int cy,const
  for(int k=0;k<3;k++){unsigned shift=k*8;v|=((((c>>shift)&255)*a+((old>>shift)&255)*(255-a))/255)<<shift;}dst[(size_t)py*stride+px]=v;
  }x+=g->advance.x>>6;}
 }
-static void label_into(uint32_t *dst,int cx,int cy,const char *s,int size,uint32_t c){text_into(dst,L.LW,L.LW,L.LH,cx,cy,s,size,c);}
 static long now_us(void){struct timespec t;clock_gettime(CLOCK_MONOTONIC,&t);return t.tv_sec*1000000L+t.tv_nsec/1000;}
 /* Bilinear sampling tables: for each content column/row, the source coordinate and the 8-bit weight of the next one. */
 static int *sx0,*fx,*sy0,*fy;
@@ -107,17 +101,14 @@ static void hpass(const uint32_t *row,uint32_t *out){
 #else
 static void hpass(const uint32_t *row,uint32_t *out){for(int i=0;i<L.cw;i++){const uint32_t *q=row+sx0[i];out[i]=blend(q[0],q[1],fx[i]);}}
 #endif
-/* Scale the changed rows of the frame into the content rectangle of the canvas. Per output row: a vertical blend of
-   two source rows across the full width (a plain elementwise loop the compiler vectorises), then the horizontal
-   pass from that row. Both walk memory in order, so the source streams through the cache once. */
-/* V9B_GREY_KEYBOARD_FIXED: native-grey key detection, key-local recolour only.
-   Existing key outlines/labels, firmware touch hit boxes and auxiliary keys remain native. */
-static int v9b_grey(uint32_t c){
+/* SEARCH keyboard recolour: the firmware's grey letter keys are repainted navy with a blue trim after scaling, key
+   by key. Only the key faces change (outlines, labels, touch areas and the other keys stay the firmware's own). */
+static int keyboard_grey(uint32_t c){
  int r=(c>>16)&255,g=(c>>8)&255,b=c&255;
  return r>=43&&r<=115&&g>=43&&g<=119&&b>=43&&b<=115&&
         abs(r-g)<=13&&abs(g-b)<=13&&abs(r-b)<=13;
 }
-static int v9_keyboard_visible(void){
+static int keyboard_visible(void){
  if(!prev)return 0;
  /* Samples inside normal key faces in all three rows (native 1280x800 coords).
     The non-keyboard RX3 displays do not contain this structured grey key grid. */
@@ -125,13 +116,13 @@ static int v9_keyboard_visible(void){
  static const int sy[3]={548,636,729};
  for(int row=0;row<3;row++){
   int good=0;
-  for(int j=0;j<5;j++)if(v9b_grey(prev[(size_t)sy[row]*FW_W+sx[row][j]]))good++;
+  for(int j=0;j<5;j++)if(keyboard_grey(prev[(size_t)sy[row]*FW_W+sx[row][j]]))good++;
   if(good<3)return 0;
  }
  return 1;
 }
-static void v9_recolour_keyboard(void){
- if(!v9_keyboard_visible())return;
+static void recolour_keyboard(void){
+ if(!keyboard_visible())return;
  /* Native framebuffer coordinates of the regular QWERTY keycaps only.
     Based on the actual 800x480 screenshot mapped to the firmware's 1280x800 frame.
     Grey 123, CLEAR, SPACE and delete are deliberately excluded. */
@@ -156,7 +147,7 @@ static void v9_recolour_keyboard(void){
    for(int x=x0;x<x1;x++){
     if(x<0||x>=L.LW)continue;
     uint32_t *p=&canvas[(size_t)y*L.LW+x],old=*p;
-    if(!v9b_grey(old))continue; /* preserve native white lettering and black gaps */
+    if(!keyboard_grey(old))continue; /* preserve native white lettering and black gaps */
     int r=(old>>16)&255,g=(old>>8)&255,b=old&255;
     int lum=(r+2*g+b)/4;
     /* Bright native outline -> illuminated blue trim; darker face -> navy gloss.
@@ -289,7 +280,7 @@ static void ui_mark(void){
 }
 static void ui_frame(int took,int all,const struct ui_state *st){
  if(took){ui_scr=rx3_screen((const unsigned char*)prev);ui_slot=ui_scr==SCR_SOURCE?ui_row_slot(ui_source_row((const unsigned char*)prev)):0;}
- unsigned sig=(unsigned)ui_scr|(unsigned)ui_slot<<4|(st->pressed&0xff)<<8|(st->shutdown_progress&0x7f)<<16|((unsigned)(st->ui_nav+1)&15)<<24;
+ unsigned sig=(unsigned)ui_scr|(unsigned)ui_slot<<4|(st->pressed&0xff)<<8|(st->hold_progress&0x7f)<<16|((unsigned)(st->ui_nav+1)&15)<<24;
  if(sig!=ui_last||all){ui_mark();cfx_mark();db_mark();ui_last=sig;}
  if(cfx_poll())cfx_mark();
  if(db_poll())db_mark();
@@ -300,10 +291,10 @@ static void ui_frame(int took,int all,const struct ui_state *st){
   fw_button(x,y,w,h,face,!on);fw_icon(x,y,w,h,i,on?0xffffff:UI_INK,face);}
  if(ui_scr==SCR_SOURCE&&ui_slot){ui_eject_rect(&x,&y,&w,&h);
   if(band_dirty(y,h)){char t[16];snprintf(t,sizeof t,"EJECT USB%d",ui_slot);
-   if((st->pressed>>UI_EJECT)&1)fw_hold(x,y,w,h,st->shutdown_progress,t,22);
+   if((st->pressed>>UI_EJECT)&1)fw_hold(x,y,w,h,st->hold_progress,t,22);
    else{fw_button(x,y,w,h,UI_FILL,1);fw_text(x+w/2,y+h/2,t,22,UI_INK);}}}
  if(ui_scr==SCR_UTILITY){ui_power_rect(&x,&y,&w,&h);
-  if(band_dirty(y,h)){if((st->pressed>>UI_POWER)&1)fw_hold(x,y,w,h,st->shutdown_progress,"POWER OFF",18);
+  if(band_dirty(y,h)){if((st->pressed>>UI_POWER)&1)fw_hold(x,y,w,h,st->hold_progress,"POWER OFF",18);
    else{fw_button(x,y,w,h,UI_FILL,1);fw_text(x+w/2,y+h/2,"POWER OFF",18,UI_INK);}}}
  cfx_draw();
  db_draw();
@@ -338,6 +329,9 @@ static void scale_area(void){
    out[i]=(uint32_t)(r<<16|g<<8|b);}
  }
 }
+/* Scale the changed rows of the frame into the content rectangle of the canvas. Per output row: a vertical blend of
+   two source rows across the full width (a plain elementwise loop the compiler vectorises), then the horizontal
+   pass from that row. Both walk memory in order, so the source streams through the cache once. */
 static void scale_into_canvas(void){
  if(area_mode){scale_area();return;}
  static uint32_t vrow[FW_W], aa_row[FW_W];
@@ -353,7 +347,7 @@ static void scale_into_canvas(void){
   hpass(aa_row,canvas+(size_t)(L.cy+j)*L.LW+L.cx);
  }
 }
-/* Everything outside the content rectangle comes from the pre-drawn chrome (sidebar, letterbox). */
+/* Everything outside the content rectangle comes from the pre-drawn chrome (side column, letterbox). */
 static void restore_chrome(void){
  for(int y=0;y<L.LH;y++){if(!outdirty[y])continue;uint32_t *c=canvas+(size_t)y*L.LW;const uint32_t *k=chrome+(size_t)y*L.LW;
   if(y<L.cy||y>=L.cy+L.ch){memcpy(c,k,(size_t)L.LW*4);continue;}
@@ -411,7 +405,7 @@ static void copy_bands(unsigned char *d,const unsigned char *back,int W,int H,in
 }
 /* Present right after the panel's vertical blank so the copy runs ahead of the scanout; boards whose driver has
    no vsync ioctl, or whose ioctl returns at once, get a timer at the configured rate instead. */
-static int vsync_ok=1,fps=60;static long period,last_vb,next_tick;
+static int vsync_ok=1,fps=60;static long period,next_tick;
 static int open_display_crtc(int framebuffer, unsigned int *crtc_index){
  struct stat info;
  char fb_link[128], fb_device_path[PATH_MAX];
@@ -463,8 +457,10 @@ static void wait_vblank(int dst){
  static unsigned int crtc_index;
  if(drm_fd == -2){
   drm_fd = open_display_crtc(dst, &crtc_index);
-  if(drm_fd < 0)
+  if(drm_fd < 0){
    fprintf(stderr, "presenter: DRM VBlank unavailable; using software timer\n");
+   vsync_ok = 0;
+  }
  }
  if(drm_fd >= 0){
   drmVBlank request = {0};
@@ -482,6 +478,7 @@ static void wait_vblank(int dst){
   perror("presenter: DRM VBlank wait failed; using software timer");
   close(drm_fd);
   drm_fd = -1;
+  vsync_ok = 0;
  }
  long t = now_us();
  next_tick += period;
@@ -512,8 +509,7 @@ int main(int argc,char**argv){
  chrome=malloc(sizeof(uint32_t)*L.LW*L.LH);canvas=malloc(sizeof(uint32_t)*L.LW*L.LH);if(!back||!chrome||!canvas)return 1;
  int sf=open(UI_STATE,O_RDWR|O_CREAT,0600);if(sf<0||ftruncate(sf,sizeof(struct ui_state)))return 1;
  struct ui_state *state=mmap(0,sizeof(*state),PROT_READ|PROT_WRITE,MAP_SHARED,sf,0);if(state==MAP_FAILED)return 1;
- if(state->magic!=0x52583332){*state=(struct ui_state){0x52583332,{1,.6,0,1,.5,.5},0,1};}
- state->shutdown_show=0;state->shutdown_progress=0;
+ if(state->magic!=UI_STATE_MAGIC)*state=(struct ui_state){UI_STATE_MAGIC,0,0,0,0,0,-1};
  prev=malloc(RX3_FB_BYTES);comp=malloc(RX3_FB_BYTES);outdirty=malloc(L.LH);if(!prev||!comp||!outdirty)return 1;
  static const char *fonts[]={"/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf","/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf",
   "/usr/share/fonts/truetype/freefont/FreeSans.ttf","/usr/share/fonts/truetype/piboto/Piboto-Regular.ttf","/usr/share/fonts/truetype/crosextra/Carlito-Regular.ttf",0};
@@ -539,8 +535,8 @@ int main(int argc,char**argv){
  long frames=0,renders=0,retries=0,r_sum=0,s_sum=0,r_max=0,c_sum=0,c_max=0,rows=0,t_report=now_us();
  uint32_t last_sig=0;unsigned last_seq=0;int have_snap=0,last_curx=-100,last_cury=0,first=1;
  /* The Linux virtual console may write to the physical framebuffer after
-    our initial full repaint. Repaint it periodically for 120 seconds.
-    Afterwards retain v3's efficient changed-row-only drawing. */
+    our initial full repaint. Repaint it periodically for 120 seconds;
+    after that only changed rows are drawn. */
  long startup_until=now_us()+120000000L;
  long next_startup_refresh=now_us()+2000000L;
  for(;;){
@@ -554,7 +550,7 @@ int main(int argc,char**argv){
   int startup_refresh=refresh_now<startup_until&&refresh_now>=next_startup_refresh;
   if(startup_refresh)next_startup_refresh=refresh_now+2000000L;
   /* The in-frame UI's own inputs: buttons under a finger, a hold's progress, the last top-bar button. */
-  unsigned uistate=state->pressed^(state->shutdown_progress<<12)^((unsigned)state->ui_nav<<24);
+  unsigned uistate=state->pressed^(state->hold_progress<<12)^((unsigned)state->ui_nav<<24);
   int btnchg=uistate!=drawn,moved=curx!=last_curx||cury!=last_cury;
   if(!newframe&&!btnchg&&!moved&&!first&&!startup_refresh){
    if(have_snap){struct timespec ts={0,4000000};syscall(SYS_futex,seqp,FUTEX_WAIT,seq,&ts,0,0);}   /* a frame, or 4 ms for the buttons/cursor */
@@ -581,7 +577,7 @@ int main(int argc,char**argv){
   else for(int j=0;j<L.ch;j++)if(rowdirty[sy0[j]]||rowdirty[sy0[j]+1])outdirty[L.cy+j]=1;
   if(moved){for(int y=last_cury;y<last_cury+22;y++)if(y>=0&&y<L.LH)outdirty[y]=1;for(int y=cury;y<cury+22;y++)if(y>=0&&y<L.LH)outdirty[y]=1;}
   scale_into_canvas();
-  v9_recolour_keyboard();
+  recolour_keyboard();
   long ts=now_us();s_sum+=ts-t0;
   restore_chrome();if(curx>-100)draw_cursor(curx,cury);last_curx=curx;last_cury=cury;
   rotate_out(back,W,H,f.line_length,bpp16);

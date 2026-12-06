@@ -1,4 +1,0 @@
-#!/bin/sh
-# Host stand-in: run the cross compiler from the rbpi4b-build Docker image in the
-# current directory (and with ~/rx3-mikayla mounted at the same path).
-exec docker run --rm -u "$(id -u):$(id -g)" -v "$HOME/rx3-mikayla:$HOME/rx3-mikayla" -w "$PWD" rbpi4b-build arm-linux-gnueabi-gcc "$@"

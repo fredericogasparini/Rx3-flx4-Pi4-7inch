@@ -1,5 +1,5 @@
 #!/bin/sh
-# build-hostbin.sh -- rebuild their presenter and touch bridge for this PC (x86-64) into ../hostbin.
+# build-hostbin.sh -- build the presenter and touch bridge for this PC (x86-64) into ../hostbin.
 # PC only. The host has no libdrm/freetype headers, so this compiles in a throwaway debian:bookworm
 # container (apt downloads gcc, libdrm-dev, libfreetype-dev, pkg-config each time). The binaries run on
 # the host; RX3_ROOT_PATH is baked in as ../rootfs, like install.sh does on the Pi.

@@ -1,21 +1,19 @@
 #!/usr/bin/env python3
-"""Show the fake 7" panel in a window (~/rx3-mikayla/pc/run.sh, a copy of
-rbpi4b-flx4's tools/pc-window/viewer.py adapted for mikayla-fox's helpers).
+"""Show the fake panel in a window (pc/run.sh; PC only).
 
     python3 viewer.py FB_FILE WIDTH HEIGHT [WATCH_PID [TOUCH_FIFO]]
 
-FB_FILE is what tools/qemu-fakefb.c hands DirectFB as its screen: 32 bpp,
-red at bit 16, green at 8, blue at 0 -- byte order B, G, R, X -- which is
-exactly cairo's FORMAT_RGB24, so a frame is drawn without converting a pixel.
-The window can be resized; the picture keeps its proportions. Closing it ends
-run.sh, which stops the player. WATCH_PID (the docker client) only changes the
-title when the player stops.
+FB_FILE is the panel pcfake.so gives rx3-fb-present: 32 bpp, byte order B, G, R, X,
+which is exactly cairo's FORMAT_RGB24, so a frame is drawn without converting a pixel.
+The window can be resized; the picture keeps its proportions. Closing it ends run.sh,
+which stops the player. WATCH_PID (the docker client) only changes the title when the
+player stops.
 
-TOUCH_FIFO (here: native x86-64 input_event, 24 bytes, for rx3-touch-bridge) turns the mouse into the panel's touch: a left click is a touch, a
-drag with the button held moves it, release lifts it. Each is written as ARM
-struct input_event records (16 bytes: u32 sec, u32 usec, u16 type, u16 code,
-s32 value), in panel pixels, to the FIFO the player's pointsrc reads as
-/dev/input/event0 (qemu-fakefb.c answers its evdev ioctls).
+TOUCH_FIFO turns the mouse into the panel's touchscreen: a left click is a touch, a drag
+with the button held moves it, release lifts it. Each is written as native x86-64
+struct input_event records (24 bytes) to the FIFO pcfake.so presents to rx3-touch-bridge
+as an evdev device, in the form PCFAKE_TOUCH picks (single touch in panel pixels, or
+type-B multitouch 0..4095, optionally with the axes swapped).
 """
 import os
 import signal
@@ -100,7 +98,7 @@ def main():
     buf = bytearray(size)
     surface = cairo.ImageSurface.create_for_data(buf, cairo.FORMAT_RGB24, w, h, stride)
 
-    win = Gtk.Window(title="mikayla-fox no PC — carregando…")
+    win = Gtk.Window(title="RX3 on PC — loading…")
     win.set_default_size(w, h)
     area = Gtk.DrawingArea()
     area.add_events(Gdk.EventMask.BUTTON_PRESS_MASK | Gdk.EventMask.BUTTON_RELEASE_MASK
@@ -149,7 +147,7 @@ def main():
         return False
 
     def tick():
-        # The page on show: qemu-fakefb.c writes each pan's yoffset to FILE.pan.
+        # The page on show: FILE.pan, when present, holds its yoffset (pcfake.so has one page: 0).
         try:
             with open(path + ".pan", "rb") as f:
                 yoff = int.from_bytes(f.read(4) or b"\0", "little")
@@ -165,14 +163,14 @@ def main():
             surface.mark_dirty()
             if not state["seen"] and any(buf[i] for i in range(0, size, 4097)):
                 state["seen"] = True
-                win.set_title("mikayla-fox no PC")
+                win.set_title("RX3 on PC")
             area.queue_draw()
         if watch and not state["dead"]:
             try:
                 os.kill(watch, 0)
             except ProcessLookupError:
                 state["dead"] = True
-                win.set_title("mikayla-fox no PC — o player parou (feche a janela)")
+                win.set_title("RX3 on PC — the player stopped (close the window)")
         return True
 
     area.connect("draw", draw)

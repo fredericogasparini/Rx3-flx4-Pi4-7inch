@@ -1,0 +1,8 @@
+#!/bin/sh
+# PC only: the ARM32 soft-float cross compiler (gcc-arm-linux-gnueabi) from the emulator's container image, for
+# hosts without it. Put this directory first in PATH to build the chroot on a PC (handoff/build-rootfs.sh) or
+# pc/pcaudio.so. Runs in the current directory, with the repository mounted at the same path.
+REPO=$(cd "$(dirname "$0")/.." && pwd)
+IMAGE=${PC_WINDOW_IMAGE:-rx3-pc}
+docker image inspect "$IMAGE" >/dev/null 2>&1 || { docker image inspect rbpi4b-build >/dev/null 2>&1 && IMAGE=rbpi4b-build; }
+exec docker run --rm -u "$(id -u):$(id -g)" -v "$REPO:$REPO" -w "$PWD" "$IMAGE" arm-linux-gnueabi-gcc "$@"

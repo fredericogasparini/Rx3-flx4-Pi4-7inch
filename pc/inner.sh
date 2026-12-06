@@ -1,6 +1,6 @@
 #!/bin/sh
-# Container half of run.sh: run mikayla-fox's chroot (/r) under qemu-arm the way
-# their rx3-start.sh + mount-rx3.sh do on the Pi, minus what a PC cannot have
+# Container half of run.sh: run the chroot (/r) under qemu-arm the way
+# handoff/rx3-start.sh + mount-rx3.sh do on the Pi, minus what a PC cannot have
 # (sound, GPIO power cycling, fuse-overlayfs). Runs as root in a throwaway
 # container; the player itself runs as the host user, like on the Pi.
 set -u
@@ -16,7 +16,7 @@ cleanup() {
     for m in media/usb1/sda1 hostproc dev/shm dev/null dev/zero dev/urandom dev/random dev/full; do
         mountpoint -q "$R/$m" && umount -l "$R/$m"
     done
-    # Their fake /proc/mounts is rewritten here as root: hand it back.
+    # The chroot's fake /proc/mounts is rewritten here as root: hand it back.
     chown "$U:$U" "$R/proc/mounts" "$R/proc/mounts.new" 2>/dev/null
     chown -R "$U:$U" /out 2>/dev/null
 }

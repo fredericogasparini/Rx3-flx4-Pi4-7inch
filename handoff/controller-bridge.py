@@ -13,7 +13,7 @@ Usage: controller-bridge.py [/dev/snd/midiC?D0]   (auto-detects the first connec
        RX3_CONTROLLER=flx4|ddj400|grv6|flx6 forces the controller profile; a device of "-" reads MIDI from stdin and writes
        outgoing MIDI (LEDs, keep-alive) to $RX3_MIDI_OUT, for testing a mapping without the hardware.
 """
-import glob, os, struct, sys, time, threading
+import os, struct, sys, time, threading
 
 import rx3_env, controllers
 ROOT = rx3_env.ROOT
@@ -30,6 +30,7 @@ K = dict(play=0x4101, cue=0x4102, shift=0x4103, vinyl=0x4104, temporange=0x4107,
          trim=0x5019, eqh=0x501a, eqm=0x501b, eql=0x501c, fader=0x501e, hpcue=0x5020, color=0x509d,
          cfxfilter=0x50a6, cfxknob=0x50a7, cross=0x6017, browse=0x202, usb1=0x209, mastercue=0x4407)
 PAD = [0x4117 + i for i in range(8)]
+LEAVE_CUE_STANDBY = 0xFFFC   # control-shim.c: before a jog or loop move on a paused deck
 
 fifo = os.open(FIFO, os.O_RDWR | os.O_NONBLOCK)
 LOG = os.environ.get('RX3_BRIDGE_LOG')
@@ -43,9 +44,9 @@ def press(key, ch, down): send(key, 0 if down else 2, ch)
 shift_down = {1: False, 2: False}
 def unshifted(fn):
     held = [d for d in (1, 2) if shift_down[d]]
-    for d in held: send(0x4103, 2, d)
+    for d in held: send(K['shift'], 2, d)
     fn()
-    for d in held: send(0x4103, 0, d)
+    for d in held: send(K['shift'], 0, d)
 def analog(key, ch, v): send(key, 4, ch, 0, v)
 
 # ---- is the firmware showing its deck (play) screen? ----
@@ -167,7 +168,7 @@ def note(status, n, vel):
         if n == 0x4D and ctl_id in PAD_BANKS:
             press(K['reloop'], deck, down)
             return
-        if n == 0x4D:  # Legacy shortcut for other controller profiles
+        if n == 0x4D:  # RELOOP/EXIT on the other profiles: EXIT a loop, or start a 4-beat loop when none runs
             if not down:
                 return
             if not firmware_leds.read():
@@ -208,7 +209,7 @@ def note(status, n, vel):
             return
         if name == 'jogtouch':
             if down and ctl_id == 'flx4':
-                send(0xFFFC, 0, deck)
+                send(LEAVE_CUE_STANDBY, 0, deck)
             if not down: jog_stop(deck)     # the RX3 needs a zero jog report or Play stays blocked after a scratch
             press(K['jogtouch'], deck, down); return
         if name == 'hpcue': press(K['hpcue'], deck, down); return
@@ -305,7 +306,7 @@ def cc(status, c, v):
             delta = v - 64                  # the controller sends 64 +/- ticks
             jog_pos[deck] = (jog_pos[deck] + round(delta * JOG_PULSES_PER_TICK * jog_scale)) & 0xFFFF
             if ctl_id == 'flx4' and not jog_active[deck]:
-                send(0xFFFC, 0, deck)
+                send(LEAVE_CUE_STANDBY, 0, deck)
             send(K['jog'], 4, deck, int(delta * jog_scale), float(delta), jog_pos[deck]); jog_moved(deck); return
     elif ch == 4:
         if c == 0x02: msb[(4, 2)] = v; return
@@ -333,7 +334,6 @@ print('controller-bridge: %s on %s' % (CTL['name'], dev), flush=True)
 if CTL['censor'] is not None:
     DECK_NOTES[CTL['censor']] = 'slip'          # SHIFT+PLAY (censor) drives the RX3's SLIP; the note differs per controller
 
-import threading
 try: midi_out = os.open(dev if dev != '-' and not CTL.get('trial') else os.environ.get('RX3_MIDI_OUT', '/dev/null'), os.O_WRONLY | (0 if dev != '-' else os.O_CREAT | os.O_APPEND), 0o644)   # keep-alive, init, LEDs
 except OSError as e: print('controller-bridge: cannot open MIDI out:', e, file=sys.stderr, flush=True); sys.exit(3)
 out_lock = threading.Lock()
@@ -347,7 +347,7 @@ if CTL['keepalive']:
         while True: midi_write(CTL['keepalive']); time.sleep(CTL['keepalive_period'])
     threading.Thread(target=keepalive, daemon=True).start()
 
-# ---- LED feedback (the firmware's own panel LEDs are not available to us yet, so we mirror what we know locally) ----
+# ---- LED feedback: the controller's lights follow the firmware's own panel LEDs (FirmwareLeds below) ----
 def led(status, note, on):
     if not CTL.get('trial'):
         midi_write(bytes([status, note, 0x7F if on else 0x00]))
@@ -578,9 +578,9 @@ if not CTL.get('trial'):
     threading.Thread(target=led_loop, daemon=True).start()
 
 # ---- Sound Color FX: the RX3 needs an effect selected before the per-channel COLOR knobs do anything ----
-# Engine effect slots (SoundColorFxManager ctor order = type number): 1 FILTER, 2 NOISE, 3 SWEEP, 4 DUB ECHO, 5 SPACE,
-# 6 CRUSH. Keys: 0x50a6 filter, 0x50a4 noise, 0x50a3 sweep, 0x50a2 dub echo, 0x50a1 space, 0x50a5 crush (pressing the
-# active effect's key again switches it off). Start on FILTER; the SMART CFX button cycles from there.
+# Keys: 0x50a6 filter, 0x50a1 space, 0x50a2 dub echo, 0x50a3 sweep, 0x50a4 noise, 0x50a5 crush; pressing the active
+# effect's key again switches it off. FILTER is switched on at start-up; SMART CFX switches the chosen effect off / on
+# (cfx_toggle) and SHIFT + SMART CFX picks the next one.
 CFX = [0x50a6, 0x50a1, 0x50a2, 0x50a3, 0x50a4, 0x50a5]
 CFX_NAMES = ['FILTER', 'SPACE', 'DUB', 'SWEEP', 'NOISE', 'CRUSH']
 # The presenter shows the chosen effect and whether it is on in the deck boxes (fb-present.c), from this file.
@@ -598,8 +598,8 @@ def select_cfx():
     for ch in (1, 2):                       # effect type is per mixer channel; the key must carry the channel
         press(CFX[cfx_index], ch, True); time.sleep(0.05); press(CFX[cfx_index], ch, False)
 threading.Timer(2.0, select_cfx).start()
-# The firmware's own CFX button lights (ids 41-46, one per effect): 1 for the effects that can be
-# picked, 2 (blinking) for the one that is on. None blinking = colour FX off.
+# The firmware's own CFX button lights (ids 41 Filter, 42 Sweep, 43 Dub Echo, 44 Noise, 45 Crush, 46 Space): 1 for the
+# effects that can be picked, 2 (blinking) for the one that is on. None blinking = colour FX off.
 def cfx_active():
     if not firmware_leds.data: return False
     for led_id in range(41, 47):

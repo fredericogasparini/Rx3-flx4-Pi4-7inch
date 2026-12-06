@@ -51,7 +51,7 @@ mkdir -p $D/snd $D/shm $D/pts
 python3 -c "open('$D/fb0','wb').write(bytes(1280*800*4))"
 python3 -c "open('$D/gpiodrv','wb').write(bytes([1])*4096)"
 for f in tsc2007_2-0048 rx3-control subucom_spi1.0 subucom_spi2.0 subucom_spi_rdy3.0 subucom_spi_rdy4.0; do mkfifo -m 666 $D/$f; done
-python3 -c "import struct;open('$D/rx3-ui-state','wb').write(struct.pack('<I6fII',0x52583332,1,.6,0,1,.5,.5,0,1))"
+: > $D/rx3-ui-state   # touch UI state: the presenter / touch bridge set it up (pi-controls.h)
 echo "== fake proc/sys"
 P=$R/proc; rm -rf $P; mkdir -p $P/jog $P/self
 for f in udev_usb1 udev_usb2 udev_usbctn1 udev_usbctn2; do mkfifo -m 666 $P/$f; done

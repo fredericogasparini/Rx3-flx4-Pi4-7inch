@@ -1,4 +1,30 @@
-# XDJ-RX3 firmware 1.19 on Raspberry Pi 5 (host `rx3`, user `rx3`) — setup notes, 2026-09-10
+# XDJ-RX3 firmware 1.19 on Raspberry Pi — engineering notes
+
+Findings about the firmware and the host side, newest first in "This fork" and then the upstream log
+(mutlisensor/Rx3-flx4 and mikayla-fox/Rx3-flx4-Pi4-7inch, started 2026-09-10 on a Pi 5, host and user `rx3`).
+The upstream sections are kept as written: the older ones describe layouts that were replaced since (the
+1920x1200 canvas, the sidebar, the top rail). For installing and using this fork, see the README.
+
+## This fork (2026-12)
+
+- Firmware LED ids (`PcControlLedData::LedDefID2Text`, table at 0x4de050, id = table index + 1), per deck in
+  /tmp/rx3-leds: 1 Play/Pause, 2 Cue, 3 Vinyl, 4 Sync, 5 Master, 6 MasterTempo, 7 LoopIn, 8 LoopOut, 9 Reloop,
+  10 Reverse, 11 Slip, 12 Quantize, 14 HotCue, 15 AutoBeatLoop, 16 SlipLoop, 17 BeatJump, 18-25 Pad1-8, 26 Jog,
+  27 JogCenter, 28 CueMarker, 29 Load, 30 LoadIllumi, 41 CfxFilter, 42 CfxSweep, 43 CfxDubEcho, 44 CfxNoise,
+  45 CfxCrush, 46 CfxSpace, 47 Tap, 48 EffectOnOff, 50 HeadphoneCue, 51 MasterCue, 54 LvMeter. Quantize (12) is
+  there for both decks. The CFX lights are 1 for every effect that can be picked and 2 (blinking, 250 ms) for the
+  one that is on.
+- SHIFT on the FLX4 is passed on to the firmware (key 0x4103 on the deck's channel), so a SHIFT combo that stands
+  for an unshifted RX3 key has to let it go while it sends: TAP (0x4492) sent with SHIFT held is AUTO.
+  controller-bridge.py `unshifted()` does that for TAP and for the CFX keys.
+- MEMORY (0x4125) stores the deck's current CUE point, not the playing position (as on the CDJs): set a CUE, then
+  MEMORY. DELETE (0x4124) removes the memory point the paused deck sits on.
+- SEARCH << / >> (0x4120 / 0x411f) are held keys: the bridge holds one while the shifted jog turns.
+- COLOR FX shown on screen: the bridge writes "<NAME> <on>" to <chroot>/tmp/rx3-cfx; the presenter draws it on the
+  "Bars" row of the DECK 1 / DECK 2 boxes (y 174 and 395, x 11-178), only where the box's row separators are.
+- VINYL / SLIP / Q touch buttons: at the right end of each deck's title bar (y 584-633), lit from LED ids 3, 11, 12.
+  The touch holds the deck's key (0x4104, 0x4110, 0x410b) while the finger is down.
+- Headphone CUE on channel 1 is on at every start: that is the firmware's default, not stored in XdjSettings.dat.
 
 
 
@@ -35,11 +61,11 @@
   but the SOURCE list (SetDeviceList 0x1c88ec and the touch-panel SourceSelect) draws the slot name; even a label
   libblkid returns natively (FLOWRENS, vfat) is not shown. The chroot's libblkid returns nothing for exFAT.
   DEVSETTING.DAT has no name field (brand, writer app/version, settings bytes). So usb-attach.sh writes the host's
-  label to <chroot>/tmp/rx3-labels/usbN and the presenter shows it on the USB STOP buttons.
+  label to <chroot>/tmp/rx3-labels/usbN (the touch UI uses those files to tell which stick a SOURCE row is).
 - Quantize: UiSetQuantizeOnOff(deck index 0/1, on) (0xfe184) -> PlayerSkeleton::setQuantizeOnOff, which posts a
   message to the UI thread when called elsewhere. A stick's MY SETTINGS sets it per deck on load
   (TotalMySet_UtilityPac_Unpac), so rx3-start.sh sends key 0xFFFE after attaching and the control shim applies
-  RX3_QUANTIZE. Firmware LED id 12 (Quantize) exists for deck 1 only.
+  RX3_QUANTIZE (default on in this fork). Firmware LED id 12 (Quantize) exists for both decks.
 - Loop/FX LED states (firmware): LOOP IN/OUT 1 (lit, "available") when idle; looping: IN 2 (300 ms blink), OUT 3;
   LOOP OUT again = out-adjust: OUT 2 (150 ms), IN off; RELOOP/EXIT (id 9) 1 once a loop is stored. FX ON/OFF (id 48)
   1 idle, 2 (250 ms) while on. The bridge lights loop in/out and FX only for states 2/3, rekordbox-style: a playing loop
@@ -179,8 +205,9 @@ What changed:
   on the right holds SOURCE, BROWSE, TAG LIST, PLAYLIST, SEARCH, MENU, SHORTCUT (pi-controls.h "Side column"),
   lit in the RX3's selection blue for the screen that is up. Without spare width the first five go into the
   firmware picture's header (x 680-956; a column under the SEARCH tab on the search screen). Always in the picture:
-  EJECT USBn under MY SETTINGS MENU on SOURCE (held 2 s, USB STOP 0x8002) and POWER OFF in the UTILITY header
-  (held 3 s). The screen is told from the frame's pixels (rx3_screen; checked on 24 captured v1.19 screens).
+  EJECT USBn under MY SETTINGS MENU on SOURCE (held 2 s, USB STOP 0x8002), POWER OFF in the UTILITY header
+  (held 3 s) and VINYL / SLIP / Q in each deck's title bar. The screen is told from the frame's pixels
+  (rx3_screen; checked on 24 captured v1.19 screens).
 - The knob push (RotarySelector) selects on every screen except the deck screen, where it does nothing: on the
   source screen it opens the focused device. So the bridge only substitutes BROWSE on the deck screen, detected
   from the firmware fb (`deck_showing`): lit pixels (>170 all channels) in the bottom-panel labels TRACK

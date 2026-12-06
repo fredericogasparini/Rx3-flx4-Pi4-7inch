@@ -1,0 +1,78 @@
+# Changes in this fork
+
+The base is mikayla-fox/Rx3-flx4-Pi4-7inch, `main` as of 2026-11-28 (the `handoff/` directory). Everything below came
+after that. Unless a change says otherwise, it has been tested only in the PC emulator, not on a Pi.
+
+## 1024x600 HDMI panel with USB touch
+
+- `RX3_FIT=fit` keeps the firmware's 16:10 shape instead of stretching it. If 48 px or more of width are left over
+  (1024x600 leaves 64 px), the picture moves to the left edge and the spare width on the right becomes a column of
+  buttons. Without `RX3_FIT`, upstream's layout is unchanged.
+- Touch calibration: `RX3_TOUCH_SWAP_XY`, `RX3_TOUCH_INVERT_X`, `RX3_TOUCH_INVERT_Y`.
+- Single-touch USB panels that report `BTN_LEFT` count as touches. A USB panel that marks itself as a mouse or a
+  tablet but has absolute axes is now treated as a touch screen.
+- Fixed: the POWER OFF button rectangle used the horizontal scale for its height too.
+
+## Sharper scaling
+
+- `RX3_FILTER=area` and `RX3_FILTER=area-sharp` (in `scale-kernel.h`). Both use an exact area average. `area-sharp`
+  also sharpens a little with a [-a, 1+2a, -a] kernel (a = 0.15). Only the rows that change are redrawn.
+- At 1024x600 in fit mode, the measured sharpness goes from 11.5 with bilinear to 13.9. The PC numbers are in
+  [sharpness-comparison.png](sharpness-comparison.png).
+- On the PC it costs about 4x as much as bilinear. **Still to measure on the Pi.** The default is unchanged
+  (bilinear).
+
+## Touch UI (after wilfredilagan/full-touch-ui-xdj-rx3)
+
+- Upstream's top rail is gone, so the firmware picture uses the whole panel.
+- A side column has SOURCE, BROWSE, TAG LIST, PLAYLIST, SEARCH, MENU (hold it for UTILITY) and SHORTCUT. The
+  button for the current screen is lit in the RX3's selection blue. Coming back from SOURCE lights the list
+  screen you came from. If there is no spare width, the first five buttons go along the top of the picture.
+- EJECT USBn on the SOURCE screen: hold it for 2 s. POWER OFF on the UTILITY screen: hold it for 3 s.
+- VINYL, SLIP and Q (QUANTIZE) sit at the right end of each deck's title bar. Wilfred's version has MT here
+  instead of Q. Each button lights from the firmware's own LED (ids 3, 11 and 12). A touch holds the deck's key.
+  The buttons are drawn only where the firmware has drawn the title bar.
+- The touch UI tells which screen is showing from the frame's pixels (`rx3_screen`). This was checked on
+  24 screens captured from v1.19.
+- QUANTIZE is on by default on both decks (`RX3_QUANTIZE=on`), on the Pi and on the PC.
+
+## DDJ-FLX4
+
+- The lights follow rekordbox:
+  - In a playing loop, LOOP IN and LOOP OUT blink together every 1 s, in step on both decks and with PLAY, SYNC and
+    RELOOP.
+  - While one end of a loop is being adjusted, only that end blinks, every 500 ms.
+  - A paused CUE blinks every 500 ms.
+  - BEAT FX ON/OFF stays lit, because the FLX4 blinks it by itself.
+- SHIFT + jog runs SEARCH << or >>. It changes direction with the jog and lets go 0.15 s after the jog stops.
+- SHIFT + CUE/LOOP CALL 1/2X is CUE/LOOP DELETE. SHIFT + 2X is MEMORY, which stores the current CUE point.
+- SMART CFX turns the selected COLOR FX on or off. Its LED follows the firmware's CFX lights.
+- SHIFT + SMART CFX selects the next COLOR FX.
+- The presenter shows the selected COLOR FX on the "Bars" row of the DECK 1 / DECK 2 boxes, in blue while the
+  effect is on.
+- SHIFT + BEAT > is TAP, and SHIFT + BEAT < is AUTO. The FLX4's SHIFT reaches the firmware too, so the bridge lets go
+  of it while it sends TAP or a CFX key.
+
+## PC emulator (`pc/`, development only)
+
+- `pc/run.sh` runs the player under qemu-user. It also runs this repository's presenter and touch bridge, built
+  for x86-64, and a Python viewer window.
+- Options: `--size`, `--fit` / `--stretch`, `--filter`, `--usb` and `--touch st|mt|mt-swap`. The `mt` modes fake a
+  type-B multitouch USB panel (0..4095).
+- `pc/Dockerfile` builds the image with the ARM cross compiler and qemu. `pc/build-hostbin.sh` builds the host
+  helpers. `pc/test-layout.c` checks the layout and the touch mapping.
+
+## Cleanup before publishing
+
+- All code comments and docs are now in English. This README and the notes have been updated for this fork.
+- Removed upstream's `handoff/legacy/` scripts and an old agent prompt. Removed some unused code from the presenter.
+- The presenter and the touch bridge share a `struct ui_state` with a magic number, instead of a raw packed
+  record. Each program sets the file up when the magic is wrong, so the start-up scripts only create an empty file.
+- `vsync_ok` is now cleared when DRM vblank is not available.
+
+## Still to check on a Pi
+
+- The 1024x600 HDMI panel: EDID, `RX3_DISPLAY=hdmi` and the USB touch axes.
+- The CPU cost of `area-sharp` at 60 fps.
+- POWER OFF, and EJECT with a real stick (holding it, then removing it).
+- The new FLX4 combos and the VINYL / SLIP / Q buttons with the real firmware timing.

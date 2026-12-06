@@ -1,16 +1,17 @@
-/* pcaudio.c -- PC-only helper for running mikayla-fox's player under qemu, without a sound card.
+/* pcaudio.c -- PC-only helper for running the player under qemu, without a sound card.
  *
- * Loaded after their fbshim.so (LD_PRELOAD=/lib/fbshim.so:/tmp/pcaudio.so), so their
+ * Loaded after fbshim.so (LD_PRELOAD=/lib/fbshim.so:/tmp/pcaudio.so), so the shim's
  * hooks run first and call into these through RTLD_NEXT. Two things a PC lacks:
  *   - a sound card: the firmware's ALSA control queries fail and JUCE would open its
- *     streams with 0 channels. As rbpi4b-flx4's audioshim does under qemu: a stand-in
- *     control handle, pcm_info that succeeds, every stream stereo. run.sh swaps their
- *     asound.conf for null PCMs (silent), and writes are paced in real time;
- *   - a guest /proc: their LED scan reads /hostproc/self/maps, which under qemu is the
+ *     streams with 0 channels. So: a stand-in control handle, pcm_info that succeeds,
+ *     every stream stereo. run.sh swaps the chroot's asound.conf for null PCMs (silent),
+ *     and writes are paced in real time;
+ *   - a guest /proc: the control shim's LED scan reads /hostproc/self/maps, which under qemu is the
  *     x86 emulator's map -- the scan then faults (this was the SIGSEGV). Redirected to
  *     /proc/self/maps, which qemu answers with the guest's map.
  *
- * Built like their fbshim.so: -nostdlib, dlsym from the firmware's own libc. */
+ * Built like fbshim.so: -nostdlib, dlsym from the firmware's own libc (run.sh does it when pcaudio.so is missing):
+ *   pc/arm-linux-gnueabi-gcc -march=armv7-a -shared -fPIC -O2 -fno-builtin -nostdlib -o pc/pcaudio.so pc/pcaudio.c */
 extern void *dlsym(void *, const char *);
 #define RTLD_NEXT ((void *)-1)
 #define FAKE_CTL ((void *)0x12345)

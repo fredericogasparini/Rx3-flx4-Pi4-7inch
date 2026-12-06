@@ -1,6 +1,7 @@
 /* rx3-touch-bridge: turn touchscreen (or mouse, or replayed) input into RX3 firmware touch reports and presses of
-   the in-frame UI the presenter draws (pi-controls.h), using the same layout. usage: rx3-touch-bridge [--mouse] <event device> <touch fifo>
-   or rx3-touch-bridge --replay <touch fifo> with evdev events on stdin in firmware coordinates (1280x800). */
+   the touch UI the presenter draws (pi-controls.h), using the same layout.
+   usage: rx3-touch-bridge [--mouse] <event device> <touch fifo>
+          rx3-touch-bridge --replay <touch fifo>   (evdev events on stdin, in firmware coordinates 1280x800) */
 #include <linux/input.h>
 #include <linux/fb.h>
 #include <sys/ioctl.h>
@@ -43,10 +44,17 @@ static int request_poweroff(void){
  close(fd);return ok;
 }
 
+/* RX3 key ids (keycodes.txt) sent from here besides those in pi-controls.h. */
+#define K_MENU 0x206             /* tap: SOURCE screen only; held ~2 s: UTILITY from any screen (the firmware times it) */
+#define K_SHORTCUT 0x210
+#define K_ROTARY 0x420c          /* browse knob: op 4 = turn, press = select */
+#define K_BACK 0x420d
+/* One record to the control shim's FIFO (control-shim.c). op: 0 press, 2 release, 4 / 5 analog or switch value. */
 static void command(int key,int op,int ch,int value,float a){struct command c={key,op,ch,value,a,0};if(write(control,&c,sizeof(c))!=sizeof(c))perror("control");}
-/* Top-bar buttons send their key as a tap on release, so a hold can mean something else: BROWSE held 2 s opens the SHORTCUT settings screen (LCD/jog brightness, vinyl speed adjust,
-   waveform colour, quantize, headphone mono/split, fader curve ...) instead of the plain browse tap. */
-static void shortcut_open(void){command(0x210,0,0,0,0);command(0x210,2,0,0,0);}
+/* Top-bar buttons send their key as a tap on release, so a hold can mean something else: BROWSE held 2 s opens the
+   SHORTCUT settings screen (LCD/jog brightness, vinyl speed adjust, waveform colour, quantize, headphone mono/split,
+   fader curve ...) instead of the plain browse tap. */
+static void shortcut_open(void){command(K_SHORTCUT,0,0,0,0);command(K_SHORTCUT,2,0,0,0);}
 /* USB STOP (0x8002, channel = slot) is a plain press/release: the firmware times the hold itself (ejects ~1.9 s after
    the press, an earlier release cancels). Never send its code 1 "long-pressed" event without a press. */
 #define K_USB_STOP 0x8002
@@ -60,8 +68,8 @@ int main(int argc,char**argv){
  if(in<0||out<0||control<0){perror("open");return 1;}
  int sf=open(UI_STATE,O_RDWR|O_CREAT,0600);if(sf<0||ftruncate(sf,sizeof(struct ui_state)))return 1;
  state=mmap(0,sizeof(*state),PROT_READ|PROT_WRITE,MAP_SHARED,sf,0);if(state==MAP_FAILED)return 1;
- if(state->magic!=0x52583332)*state=(struct ui_state){0x52583332,{1,.6,0,1,.5,.5},0,1};
- state->shutdown_show=0;state->shutdown_progress=0;state->pressed=0;state->ui_nav=-1;   /* no finger is down at start */
+ if(state->magic!=UI_STATE_MAGIC)*state=(struct ui_state){UI_STATE_MAGIC,0,0,0,0,0,-1};
+ state->hold_progress=0;state->pressed=0;state->ui_nav=-1;   /* no finger is down at start */
  int W=1280,H=720;{int fb=open(fb_device(),O_RDONLY);if(fb>=0){struct fb_var_screeninfo v;if(!ioctl(fb,FBIOGET_VSCREENINFO,&v)){W=v.xres;H=v.yres;}close(fb);}}
  struct layout L=make_layout(W,H,rotation_for(W,H));
  struct input_absinfo ax={.maximum=W-1},ay={.maximum=H-1};struct finger fingers[10]={0};
@@ -82,8 +90,8 @@ int main(int argc,char**argv){
   if(ready){if(read(in,&e,sizeof(e))!=sizeof(e))break;
    if(mouse){struct finger*f=&fingers[0];
     if(e.type==EV_REL){if(e.code==REL_X)f->x+=e.value;if(e.code==REL_Y)f->y+=e.value;if(f->x<0)f->x=0;if(f->x>L.LW-1)f->x=L.LW-1;if(f->y<0)f->y=0;if(f->y>L.LH-1)f->y=L.LH-1;
-     if(e.code==REL_WHEEL&&e.value)command(0x420c,4,0,e.value>0?-1:1,0);}
-    if(e.type==EV_KEY){if(e.code==BTN_LEFT)f->down=e.value;if(e.code==BTN_RIGHT&&e.value<2)command(0x420d,e.value?0:2,0,0,0);if(e.code==BTN_MIDDLE&&e.value<2)command(0x420c,e.value?0:2,0,0,0);}
+     if(e.code==REL_WHEEL&&e.value)command(K_ROTARY,4,0,e.value>0?-1:1,0);}
+    if(e.type==EV_KEY){if(e.code==BTN_LEFT)f->down=e.value;if(e.code==BTN_RIGHT&&e.value<2)command(K_BACK,e.value?0:2,0,0,0);if(e.code==BTN_MIDDLE&&e.value<2)command(K_ROTARY,e.value?0:2,0,0,0);}
     state->cursor_x=f->x;state->cursor_y=f->y;}
    else if(single_touch){
     if(e.type==EV_ABS && e.code==ABS_X)fingers[0].x=e.value;
@@ -107,9 +115,9 @@ int main(int argc,char**argv){
     int item=ui_col_at(&L,lx,ly),db,dd=0;
     if(item<0&&in_picture)item=ui_item_at(scr,slot,!L.nw,fwx,fwy);
     if(item>=0){f->region=R_UI+item;state->pressed|=1u<<item;
-     if(item==UI_MENU)command(0x206,0,0,0,0);   /* held like the hardware key: the firmware opens UTILITY on a hold */
-     if(item==UI_EJECT){f->slot=slot;state->shutdown_progress=0;command(K_USB_STOP,0,slot,0,0);fprintf(stderr,"EJECT USB%d: held\n",slot);}
-     if(item==UI_POWER)state->shutdown_progress=0;
+     if(item==UI_MENU)command(K_MENU,0,0,0,0);   /* held like the hardware key */
+     if(item==UI_EJECT){f->slot=slot;state->hold_progress=0;command(K_USB_STOP,0,slot,0,0);fprintf(stderr,"EJECT USB%d: held\n",slot);}
+     if(item==UI_POWER)state->hold_progress=0;
     }else if(in_picture&&scr==SCR_DECK&&(db=deck_button_at(fwx,fwy,&dd))>=0&&deck_bar_here(source_fb,dd)){
      /* VINYL / SLIP / Q: the deck's own key, held while the finger is down; the touch is not forwarded. */
      f->region=R_DECKBTN-((dd-1)*DB_N+db);
@@ -122,12 +130,12 @@ int main(int argc,char**argv){
    if(f->active&&f->down&&f->region==0){ux=fwx;uy=fwy;}
    if(f->active&&f->down&&!f->escalated){long held=millis()-f->down_at;
     if(f->region==R_UI+UI_BROWSE&&held>=SHORTCUT_HOLD_MS){f->escalated=1;state->pressed&=~(1u<<UI_BROWSE);shortcut_open();fprintf(stderr,"BROWSE held: SHORTCUT\n");}
-    if(f->region==R_UI+UI_EJECT){unsigned pct=(unsigned)(held*100/UI_EJECT_HOLD_MS);state->shutdown_progress=pct>100?100:pct/5*5;
+    if(f->region==R_UI+UI_EJECT){unsigned pct=(unsigned)(held*100/UI_EJECT_HOLD_MS);state->hold_progress=pct>100?100:pct/5*5;
      if(held>=UI_EJECT_HOLD_MS+200){f->escalated=1;command(K_USB_STOP,2,f->slot,0,0);fprintf(stderr,"EJECT USB%d: done\n",f->slot);}}
-    if(f->region==R_UI+UI_POWER){unsigned pct=(unsigned)(held*100/UI_POWER_HOLD_MS);state->shutdown_progress=pct>100?100:pct/5*5;
+    if(f->region==R_UI+UI_POWER){unsigned pct=(unsigned)(held*100/UI_POWER_HOLD_MS);state->hold_progress=pct>100?100:pct/5*5;
      if(held>=UI_POWER_HOLD_MS){f->escalated=1;
       if(request_poweroff())fprintf(stderr,"RX3 POWER OFF: 3-second hold, requested system shutdown\n");
-      else state->shutdown_progress=0;}}
+      else state->hold_progress=0;}}
    }
    if(f->active&&!f->down){
     if(f->region>=R_UI){int item=f->region-R_UI;state->pressed&=~(1u<<item);
@@ -135,20 +143,22 @@ int main(int argc,char**argv){
       /* Only the browse buttons are remembered: SOURCE (tapped again: back to the screen before) and SEARCH are told
          by the screen itself, and the browse screen they lead back to keeps its own button lit. */
       if(item==UI_BROWSE||item==UI_TAGLIST||item==UI_PLAYLIST)state->ui_nav=item;}
-     if(item==UI_MENU)command(0x206,2,0,0,0);
+     if(item==UI_MENU)command(K_MENU,2,0,0,0);
      if(item==UI_SHORTCUT)shortcut_open();
      if(item==UI_EJECT&&!f->escalated){command(K_USB_STOP,2,f->slot,0,0);fprintf(stderr,"EJECT USB%d: released early, cancelled\n",f->slot);}
-     if(item==UI_EJECT||item==UI_POWER)state->shutdown_progress=0;}
+     if(item==UI_EJECT||item==UI_POWER)state->hold_progress=0;}
     if(f->region<=R_DECKBTN)deck_button_up(f->region);
     if(source==i){source=-1;release=10;}f->active=0;
    }
   }
+  /* The firmware's own touch panel (a TSC2007, upside down in x): one report per pass while a finger is on the
+     picture, then a few "up" reports so a release is never missed. */
   if(source>=0||release){struct report r={source>=0,0,37+(FW_W-ux)*3976/FW_W,72+uy*3856/FW_H};if(write(out,&r,sizeof(r))!=sizeof(r))perror("touch report");if(source<0)release--;}
  }
  for(int i=0;i<10;i++)if(fingers[i].active){struct finger *f=&fingers[i];   /* let go of anything still held */
   if(f->region<=R_DECKBTN)deck_button_up(f->region);
   if(f->region==R_UI+UI_EJECT)command(K_USB_STOP,2,f->slot,0,0);
-  if(f->region==R_UI+UI_MENU)command(0x206,2,0,0,0);}
- state->pressed=0;state->shutdown_progress=0;
+  if(f->region==R_UI+UI_MENU)command(K_MENU,2,0,0,0);}
+ state->pressed=0;state->hold_progress=0;
  return 0;
 }

@@ -1,4 +1,10 @@
-/* RX3 v1.19 input adapter: use the firmware's message-queued key entry. */
+/* RX3 v1.19 control shim, preloaded into the player (rbp-pi): feeds the records written to the chroot's
+   /dev/rx3-control FIFO (struct command, by controller-bridge.py, rx3-touch-bridge and rx3-control.py) into the
+   firmware's own message-queued key entry, sets the mixer up, and publishes the panel LED table to /tmp/rx3-leds.
+   Besides the firmware's key ids, a few keys are handled here:
+     0xFFFC  leave cue standby on deck <channel> (before a jog or loop move on a paused deck)
+     0xFFFE  start-up done: apply RX3_QUANTIZE to both decks
+     0xFFFF  dump engine state to /tmp/rx3-query.txt */
 #include <fcntl.h>
 #include <unistd.h>
 #include <stdint.h>

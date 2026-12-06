@@ -80,12 +80,9 @@ fi
 sed "${audio_settings[@]}" "$H/asound.conf" > "$R/etc/asound.conf"
 echo "audio card: $CARD${CONTROLLER:+ ($CONTROLLER)}"
 
-# --- reset interim UI state, then start the firmware -------------------------------------------
-python3 - <<'PY'
-import os,struct
-with os.fdopen(os.open(os.environ['RX3_ROOT']+'/dev/rx3-ui-state',os.O_RDWR|os.O_CREAT,0o600),'r+b') as f:
-    f.write(struct.pack('<I6fII',0x52583332,1,.6,0,1,.5,.5,0,1))
-PY
+# --- reset the touch UI state (the presenter / touch bridge set it up again), then start the firmware ---
+: > $R/dev/rx3-ui-state
+chmod 600 $R/dev/rx3-ui-state
 chown $U:$U $R/dev/rx3-ui-state
 ulimit -r 99; ulimit -l unlimited; ulimit -c 0
 cd $RX3_USERHOME

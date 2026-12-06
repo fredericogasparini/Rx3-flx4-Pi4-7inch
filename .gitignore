@@ -24,3 +24,6 @@ __pycache__/
 # per-machine settings
 handoff/rx3.conf
 handoff/rx3-display.conf
+
+# our chat handoff notes (local only)
+HANDOFF.md
