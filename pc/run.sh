@@ -150,7 +150,7 @@ echo "rx3-pc: starting the player under qemu-arm (the first screen takes a while
 docker run --rm --name "$NAME" \
     --cap-add SYS_ADMIN --cap-add SYS_NICE --cap-add SYS_PTRACE --ulimit rtprio=99:99 --ulimit memlock=-1:-1 \
     --security-opt apparmor=unconfined \
-    "$@" -e PCW_UID="$(id -u)" \
+    "$@" -e PCW_UID="$(id -u)" -e RX3_FW_IDLE_FPS -e RX3_QUANTIZE -e RX3_SEARCH_LATIN -e RX3_TEMPO_WHOLE_BPM \
     -v "$R:/r" -v "$RUN:/out" -v "$HERE/inner.sh:/inner.sh:ro" \
     "$IMAGE" sh /inner.sh >"$RUN/container.log" 2>&1 &
 DPID=$!

@@ -87,6 +87,8 @@ after that. Unless a change says otherwise, it has been tested only in the PC em
   with the master block for block, as the firmware writes them (timing them separately was heard as an echo and as
   clicks); `run/audio.log` counts drops and gaps. Under qemu it may click and drop out. `--no-sound` turns it off; `run/audio.log` has aplay's
   messages. `run.sh` now rebuilds `pcaudio.so` whenever `pcaudio.c` is newer.
+- `pc/run.sh` passes `RX3_FW_IDLE_FPS`, `RX3_QUANTIZE`, `RX3_SEARCH_LATIN` and `RX3_TEMPO_WHOLE_BPM` from the PC's
+  environment to the player (they used to be ignored there).
 - `pc/Dockerfile` builds the image with the ARM cross compiler and qemu. `pc/build-hostbin.sh` builds the host
   helpers. `pc/test-layout.c` checks the layout and the touch mapping.
 
@@ -194,17 +196,8 @@ after that. Unless a change says otherwise, it has been tested only in the PC em
   layout, recovering and unpacking the firmware, how to change the player (static patches and runtime hooks),
   the PC emulator and the checks before a commit.
 
-## Deck title scrolling and labels in the firmware's style (after wilfredilagan/full-touch-ui-xdj-rx3)
+## Labels in the firmware's style (after wilfredilagan/full-touch-ui-xdj-rx3)
 
-- Long deck titles scroll while the deck plays: the title slides left until its end sits just before VINYL, pauses
-  2 s, and slides back (2 px every 40 ms). `control-shim.c` moves the firmware's own title text object and asks the
-  firmware to redraw it, so the text stays in the firmware's font; the width comes from the firmware's text measure.
-  The title is clipped before the VINYL button (it used to run under it), and the note icon strip is put back over
-  the sliding text at the end of each frame (`fbshim.c` calls `rx3_title_frame`). Wilfred's addresses are for rbp
-  1.20; its player differs from 1.19 in 3 bytes, and the shim checks the first word of every function it calls.
-- Only while the deck plays: a moving title changes more rows than the idle pacing allows, so on a paused deck it
-  would keep the firmware drawing at full rate. `RX3_TITLE_SCROLL=0` turns it off. The player log has one line per
-  loaded title with its width.
 - The presenter's labels (VINYL / SLIP / Q, CFX and its effect, EJECT, POWER OFF, the status badge) use Liberation
   Sans Regular, sized by capital height to match the firmware's own labels as measured on the deck screen (9-10 px
   small labels, 13 px toggle buttons, 16 px values), with half a pixel between letters at the small sizes. The
@@ -212,14 +205,19 @@ after that. Unless a change says otherwise, it has been tested only in the PC em
   only for dynamic text such as titles, and matched the labels less well. DejaVu Sans is the fallback, and
   `install.sh deps` now installs `fonts-liberation`. Each label is rendered once and kept, where FreeType used to
   render it on every frame that touched its rows.
-- Tested in the emulator: both titles scrolled while playing, with no measurable change in the player's CPU (qemu
-  145-150 % against 156 % before) or the frames it drew.
+
+## Deck title scrolling: tried and taken out
+
+- Long deck titles scrolled while the deck played (after wilfredilagan/full-touch-ui-xdj-rx3: the shim moved the
+  firmware's title text object and called `ui_com_draw_RefreshObject`). That function draws at once in the calling
+  thread, and the firmware's own drawing waits for it: in the emulator its frames stalled for 0.3-0.7 s several
+  times a minute while a title moved, even at a third of the calls. With the scroll off there were no stalls, so it
+  was removed. A version that redraws from the firmware's own drawing thread could come back later.
 
 ## Still to check on a Pi
 
 - The 1024x600 HDMI panel: EDID, `RX3_DISPLAY=hdmi` and the USB touch axes.
 - The presenter's CPU at 60 fps with the default bilinear filter.
-- Deck title scrolling: smoothness and CPU on a Pi with a paused and a playing deck.
 - POWER OFF, and EJECT with a real stick (holding it, then removing it).
 - The new FLX4 combos and the VINYL / SLIP / Q buttons with the real firmware timing.
 - `install-rx3.sh` with `--fit fit`.
