@@ -19,4 +19,10 @@ else: words(0x1a3ab8,0xe3003c03); words(0x1a3ac0,0xe3403040)
 words(0x28ac8,0xe12fff1e)
 # Select the existing audio profile; PCM devices are redirected by fbshim.
 words(0x3c6654,0xe3a00001)
+# The image lookup's bound (NS_GetImageInfo: movw r3,#0x15cc, the last stock image id) raised to 0x16a5, so the RMX's
+# private images (rmx/core/rx3_screen.c: the tabs and the lettering, appended after the stock table) are found. Ids
+# past the stock table are never asked for unless librx3_rmx.so has installed the longer table.
+stock=struct.pack('<I',0xe30135cc)
+assert p[0x1d192c-0x8000:0x1d192c-0x7ffc]==stock,'unexpected bytes at 0x1d192c: not firmware 1.19'
+words(0x1d192c,0xe30136a5)
 (b/'rbp-pi').write_bytes(p)

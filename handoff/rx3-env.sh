@@ -115,7 +115,12 @@ RX3_JOG_SCALE="${RX3_JOG_SCALE:-1}"
 RX3_JOG_DEADZONE="${RX3_JOG_DEADZONE:-5}"
 # rx3-player.log stops growing at this size (MB) until the next start; the player keeps running. 0: no limit.
 RX3_LOG_MAX_MB="${RX3_LOG_MAX_MB:-20}"
-export RX3_FB RX3_ROTATE RX3_FIT RX3_TOUCH_SWAP_XY RX3_TOUCH_INVERT_X RX3_TOUCH_INVERT_Y RX3_FPS RX3_FILTER RX3_FW_IDLE_FPS RX3_FW_FPS RX3_CPU_MAX_MHZ RX3_QUANTIZE RX3_AUTO_RESTART RX3_FW_BPP RX3_SEARCH_LATIN RX3_TEMPO_WHOLE_BPM RX3_BRIDGE_LOG RX3_JOG_SCALE RX3_JOG_DEADZONE RX3_LOG_MAX_MB
+# The RMX (rmx/README.md): 1 turns the BEAT FX tab into the RMX remix effect (librx3_rmx.so), 0 keeps the player as it
+# is. Its level is the FLX4 mixer knob with this CC (0x05, MIC LEVEL); empty leaves that knob alone. Further RX3_RMX_*
+# settings (mode, pads...) are read by the library itself and passed through as they are.
+RX3_RMX="${RX3_RMX:-1}"
+RX3_RMX_LEVEL_CC="${RX3_RMX_LEVEL_CC-0x05}"
+export RX3_FB RX3_ROTATE RX3_FIT RX3_TOUCH_SWAP_XY RX3_TOUCH_INVERT_X RX3_TOUCH_INVERT_Y RX3_FPS RX3_FILTER RX3_FW_IDLE_FPS RX3_FW_FPS RX3_CPU_MAX_MHZ RX3_QUANTIZE RX3_AUTO_RESTART RX3_FW_BPP RX3_SEARCH_LATIN RX3_TEMPO_WHOLE_BPM RX3_BRIDGE_LOG RX3_JOG_SCALE RX3_JOG_DEADZONE RX3_LOG_MAX_MB RX3_RMX RX3_RMX_LEVEL_CC
 
 # A clone made with sudo leaves this directory owned by root, which would put the chroot somewhere
 # like /root/rx3-rootfs. Judge that by the account's home directory rather than by uid, because the

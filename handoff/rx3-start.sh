@@ -92,8 +92,12 @@ log_capped() {
   if [ "${RX3_LOG_MAX_MB:-0}" -gt 0 ]; then { head -c $((RX3_LOG_MAX_MB * 1048576)); printf '\n[log stopped at %s MB]\n' "$RX3_LOG_MAX_MB"; cat > /dev/null; } > "$1"
   else cat > "$1"; fi
 }
+# The RMX: one more preload, and the player gets every RX3_RMX_* setting the environment has.
+PRELOAD=/lib/fbshim.so
+[ "$RX3_RMX" = 1 ] && [ -f $R/lib/librx3_rmx.so ] && PRELOAD=$PRELOAD:/lib/librx3_rmx.so
+RMX_ENV=$(env | grep '^RX3_RMX_[A-Z_]*=[^ ]*$' | tr '\n' ' ')
 nohup chroot --userspec=$RX3_UID:$RX3_GID --groups=$RX3_GROUPS $R /bin/busybox sh -c \
-  "cd /root/pdj && exec env LD_PRELOAD=/lib/fbshim.so RX3_FW_IDLE_FPS=$RX3_FW_IDLE_FPS RX3_FW_FPS=$RX3_FW_FPS RX3_QUANTIZE=$RX3_QUANTIZE RX3_SEARCH_LATIN=$RX3_SEARCH_LATIN RX3_TEMPO_WHOLE_BPM=$RX3_TEMPO_WHOLE_BPM /root/pdj/rbp-pi -a" 2>&1 < /dev/null | log_capped $LOG &
+  "cd /root/pdj && exec env LD_PRELOAD=$PRELOAD $RMX_ENV RX3_FW_IDLE_FPS=$RX3_FW_IDLE_FPS RX3_FW_FPS=$RX3_FW_FPS RX3_QUANTIZE=$RX3_QUANTIZE RX3_SEARCH_LATIN=$RX3_SEARCH_LATIN RX3_TEMPO_WHOLE_BPM=$RX3_TEMPO_WHOLE_BPM /root/pdj/rbp-pi -a" 2>&1 < /dev/null | log_capped $LOG &
 echo "player started"
 
 # --- host-side helpers: controller MIDI bridge, display presenter, touch bridge ------------------

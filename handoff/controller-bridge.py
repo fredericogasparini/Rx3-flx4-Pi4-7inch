@@ -149,6 +149,19 @@ def jog_watchdog():
             if search_dir[d] and now - search_last[d] > SEARCH_IDLE: search_set(d, 0)
 threading.Thread(target=jog_watchdog, daemon=True).start()
 jog_scale = float(os.environ.get('RX3_JOG_SCALE', '1'))
+# The RMX (rmx/, librx3_rmx.so) arms with the AUX selector (key 0x4409) on PORTABLE and takes its level from the AUX
+# knob (key 0x440a, operation 5, raw 0..1023 like the panel's). The FLX4 has neither: the bridge puts the selector on
+# PORTABLE once it starts, and RX3_RMX_LEVEL_CC names the mixer knob (MIDI channel 7, its CC) that becomes the AUX
+# knob: 0x05, the MIC LEVEL knob, by default. With RX3_RMX=0, or an empty RX3_RMX_LEVEL_CC, the bridge does neither.
+RMX_ON = os.environ.get('RX3_RMX', '1') != '0'
+RMX_LEVEL_CC = int(os.environ.get('RX3_RMX_LEVEL_CC', '0x05') or '-1', 0) if RMX_ON else -1
+RMX_PORTABLE_RAW = int(os.environ.get('RX3_RMX_PORTABLE_RAW', '2'))
+def rmx_level(v):
+    raw = v * 1023 // 127
+    send(0x440A, 5, 0, raw, raw / 1023.0)
+def rmx_arm():
+    send(0x4409, 5, 0, RMX_PORTABLE_RAW, float(RMX_PORTABLE_RAW))
+    print('controller-bridge: RMX level on mixer CC 0x%02X, AUX selector on PORTABLE' % RMX_LEVEL_CC, flush=True)
 # Dead zone for a jog that nobody is touching (the side ring, or the top while not touched): lifting or shaking the
 # controller rocks the platters, which send single ticks of -1 / +1 in turn (seen in the log as b0/b1 21 3f / 41)
 # and moved the decks. A rotation only starts once the ticks add up to RX3_JOG_DEADZONE in one direction, with no gap
@@ -366,6 +379,7 @@ def cc(status, c, v):
         if c in (0x37, 0x38): return
         if c == 0x40: send(K['rotary'], 4, 0, v if v < 64 else v - 128, 0.0); return   # relative encoder: 1..63 cw, 127..65 ccw
         if c in MASTER_CC: analog(K[MASTER_CC[c]], 0, v / 127.0); return
+        if c == RMX_LEVEL_CC: rmx_level(v); return
 
 found = controllers.detect()
 forced = os.environ.get('RX3_CONTROLLER')
@@ -625,6 +639,7 @@ def led_loop():
             ' / '.join('%02x' % pad_mode[d] for d in (1, 2)), CFX_NAMES[cfx_index], 'on' if xfader_on else 'THRU'), flush=True)
     else:
         xfader_set(False)                   # THRU, as the firmware starts, so the light matches
+    if RMX_LEVEL_CC >= 0: rmx_arm()
     while True:
         time.sleep(0.03)
         if not firmware_leds.read(): continue

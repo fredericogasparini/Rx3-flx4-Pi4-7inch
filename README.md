@@ -140,6 +140,8 @@ The installer's display options go in `handoff/rx3-display.conf`, which override
 | `RX3_JOG_DEADZONE` | `5` | Ticks (720 per turn) an untouched jog must turn in one direction before the deck moves, so lifting or shaking the controller does not nudge it. `0` = off. |
 | `RX3_METER_FALL_DB_S` | `30` | How fast the FLX4 level meters fall after a peak, in dB per second. |
 | `RX3_XFADER_CURVE` | `2` | The CROSS FADER CURVE switch position that SMART FADER selects: 1, 2 or 3. |
+| `RX3_RMX` | `1` | The RMX remix effect on the BEAT FX tab ([handoff/rmx/README.md](handoff/rmx/README.md)). `0` leaves the player as it is. Its own `RX3_RMX_*` settings are listed there. |
+| `RX3_RMX_LEVEL_CC` | `0x05` | The mixer knob (its CC on MIDI channel 7) that becomes the RMX level: the MIC LEVEL knob. Empty: none. |
 
 ## Controls
 
@@ -154,9 +156,11 @@ The installer's display options go in `handoff/rx3-display.conf`, which override
 | SHIFT + SMART CFX | Selects the next COLOR FX: FILTER, SPACE, DUB, SWEEP, NOISE, CRUSH |
 | SMART FADER | CROSS FADER CURVE: THRU (the default, light off) ↔ curve 2 (light on) |
 | SHIFT + BEAT ▶ / ◀ | BEAT FX TAP / AUTO |
+| MIC LEVEL | The RMX's level |
 
 On the touch screen: the side column (SOURCE, BROWSE, TAG LIST, PLAYLIST, SEARCH, MENU, SHORTCUT), VINYL / SLIP / Q in
-each deck's title bar, the selected COLOR FX in the deck boxes, EJECT USBn on SOURCE and POWER OFF on UTILITY.
+each deck's title bar, the selected COLOR FX in the deck boxes, EJECT USBn on SOURCE and POWER OFF on UTILITY, and the
+RMX: the BEAT FX tab becomes an RMX-1000 style remix row (rolls, drum sounds, OVERDUB, KEY).
 
 ## Optional Pi cleanup
 
@@ -199,6 +203,7 @@ chroot from it. Nothing is ever written (flashed) to a Pioneer device.
 | `install-rx3.sh` | The one-command installer for a Pi 4 or 5 (fresh install or update). |
 | `provision.sh` | Optional Pi report and desktop-app cleanup. |
 | `handoff/` | Everything that runs on the Pi: install and start-up scripts, `fb-present.c` (draws the firmware picture and the buttons on the panel), `touch-bridge.c` (turns touches into firmware touches and keys), `controller-bridge.py` (FLX4 MIDI to RX3 keys and lights), `control-shim.c` (runs inside the player and takes those keys), `pi-controls.h` (the layout shared by the presenter and the touch bridge). |
+| `handoff/rmx/` | The RMX: `librx3_rmx.so` (preloaded into the player), its artwork generator and drum sounds. MPL-2.0, derived from the XDJ-RX3 Toolkit. |
 | `handoff/PI-SETUP-NOTES.md` | Engineering notes: what was found about the firmware, and why the host is set up the way it is. |
 | `pc/` | The PC emulator (development only). |
 | `docs/` | The fork's changelog, the Pi install notes, screenshots and a comparison image of the scaling filters. |
@@ -233,5 +238,7 @@ Her [README](https://github.com/mikayla-fox/Rx3-flx4-Pi4-7inch#readme) has the f
   behaviour and audio routing.
 - ghztomash's [StandaloneMixxx](https://github.com/ghztomash/StandaloneMixxx): the provisioning workflow
   `provision.sh` builds on.
+- The [XDJ-RX3 Toolkit](https://rx3.marcocinquantasei.com) (MPL-2.0): `handoff/rmx/` is derived from its core and its
+  RMX-1000 Roll module, cut down to that one effect.
 - `handoff/firmware_image.py` is MPL-2.0, as its header says. It comes from Tratosca's rx3-toolkit, which works on
   Pioneer update images.
