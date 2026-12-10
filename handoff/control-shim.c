@@ -303,9 +303,37 @@ static void install_tempo_whole(void){
  asm volatile("svc 0":"+r"(r0):"r"(r1),"r"(r2),"r"(r7):"memory");   /* cacheflush */
  const char m[]="RX3 tempo: the tempo fader moves in whole BPM\n";write(2,m,sizeof(m)-1);
 }
+/* ---- The knob push on the last level of the library goes back ----
+   The knob push (UiKey_EncoderPush, its call at 0x120410) and a touch on a list item (UiKey_TouchLayerDown) both run
+   BrowseEnter (0x101b84): in a list of tracks (UiBrowseComm_IsTrackList 0x105e60, IsMemCueList 0x112d58,
+   UiBrowseComm_IsTagList 0x105ed4) it opens the track's menu, elsewhere it goes into the folder. Here, when the knob
+   is pushed in a list of tracks and there is a level above (IsAbleUpDirectory 0x11326c), it runs BrowseBack
+   (0x101934, what SHIFT + push does) instead. Everything else runs BrowseItemEnter (0x101adc), whose code is the same
+   as BrowseEnter's, so a touch on a track still opens its menu. RX3_BROWSE_BACK=0 keeps the firmware's push. */
+typedef int (*fw_int_fn)(void);
+static int browse_enter_back(void){
+ if(__builtin_return_address(0)==(void*)0x120414&&
+    (((fw_int_fn)0x105e60)()==1||((fw_int_fn)0x112d58)()==1||((fw_int_fn)0x105ed4)()==1)&&((fw_int_fn)0x11326c)())
+  return ((fw_int_fn)0x101934)();                 /* BrowseBack */
+ return ((fw_int_fn)0x101adc)();                  /* BrowseItemEnter: BrowseEnter's own code */
+}
+static void install_browse_back(void){
+ const char *e=getenv("RX3_BROWSE_BACK");if(e&&*e=='0')return;
+ volatile unsigned *f=(volatile unsigned*)0x101b84,*call=(volatile unsigned*)0x120410,*twin=(volatile unsigned*)0x101adc;
+ if(f[0]!=0xe92d4010u||f[1]!=0xeb004472u||*call!=0xebff85dbu||twin[0]!=0xe92d4010u||twin[1]!=0xeb00449cu){
+  const char m[]="RX3 browse: BrowseEnter is not the expected v1.19 code; the knob push stays as it is\n";write(2,m,sizeof(m)-1);return;}
+ void *page=(void*)0x101000;
+ if(mprotect(page,0x1000,7)){const char m[]="RX3 browse: cannot write the player's code; the knob push stays as it is\n";write(2,m,sizeof(m)-1);return;}
+ f[1]=(unsigned)(uintptr_t)browse_enter_back;f[0]=0xe51ff004u;   /* ldr pc, [pc, #-4] */
+ mprotect(page,0x1000,5);
+ register long r0 asm("r0")=0x101b84;register long r1 asm("r1")=0x101b8c;register long r2 asm("r2")=0;register long r7 asm("r7")=0xf0002;
+ asm volatile("svc 0":"+r"(r0):"r"(r1),"r"(r2),"r"(r7):"memory");   /* cacheflush */
+ const char m[]="RX3 browse: the knob push in a list of tracks goes back a level\n";write(2,m,sizeof(m)-1);
+}
 __attribute__((constructor))static void start_control(void){
  if(!program_invocation_short_name||strcmp(program_invocation_short_name,"rbp-pi"))return;
  install_search_fold();
  install_tempo_whole();
+ install_browse_back();
  unsigned long thread;pthread_create(&thread,0,control_thread,0);
 }

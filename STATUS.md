@@ -35,6 +35,8 @@ There are two levels of testing here:
 - Level meters: hold the peak and light like rekordbox (compared side by side with the same track).
 - QUANTIZE on at start on both decks.
 - SEARCH ignores accents (NINO finds NIÑO).
+- BROWSE push in a list of tracks goes back a level. SHIFT + LOAD (deck 2) back to the decks: its MIDI note was read
+  from the controller log, the behaviour itself **not yet tried**.
 - Labels in Liberation Sans, sized like the firmware's own.
 - Jog dead zone: lifting or shaking the FLX4 no longer nudges the decks; scratch and pitch bend still respond.
   The fix that keeps a slow pitch-bend nudge smooth (the zone stays open until the wheel rests) is checked only in a

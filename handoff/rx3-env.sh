@@ -104,6 +104,9 @@ RX3_QUANTIZE="${RX3_QUANTIZE:-on}"
 RX3_SEARCH_LATIN="${RX3_SEARCH_LATIN:-1}"
 # The tempo fader moves in whole BPM (124.0, 125.0...; control-shim.c): 1, or 0 for the firmware's fine steps.
 RX3_TEMPO_WHOLE_BPM="${RX3_TEMPO_WHOLE_BPM:-1}"
+# The browse knob push in a list of tracks goes back a level, like SHIFT + push (control-shim.c): 1, or 0 for the
+# firmware's push (it opens the track's menu).
+RX3_BROWSE_BACK="${RX3_BROWSE_BACK:-1}"
 # Restart the player if it exits or its audio stops (rx3-watchdog.sh); 0 to leave it alone.
 RX3_AUTO_RESTART="${RX3_AUTO_RESTART:-1}"
 # Every MIDI message and key in rx3-controller.log (1), for debugging a mapping; 0 logs only events (start-up,
@@ -120,7 +123,7 @@ RX3_LOG_MAX_MB="${RX3_LOG_MAX_MB:-20}"
 # settings (mode, pads...) are read by the library itself and passed through as they are.
 RX3_RMX="${RX3_RMX:-1}"
 RX3_RMX_LEVEL_CC="${RX3_RMX_LEVEL_CC-0x05}"
-export RX3_FB RX3_ROTATE RX3_FIT RX3_TOUCH_SWAP_XY RX3_TOUCH_INVERT_X RX3_TOUCH_INVERT_Y RX3_FPS RX3_FILTER RX3_FW_IDLE_FPS RX3_FW_FPS RX3_CPU_MAX_MHZ RX3_QUANTIZE RX3_AUTO_RESTART RX3_FW_BPP RX3_SEARCH_LATIN RX3_TEMPO_WHOLE_BPM RX3_BRIDGE_LOG RX3_JOG_SCALE RX3_JOG_DEADZONE RX3_LOG_MAX_MB RX3_RMX RX3_RMX_LEVEL_CC
+export RX3_FB RX3_ROTATE RX3_FIT RX3_TOUCH_SWAP_XY RX3_TOUCH_INVERT_X RX3_TOUCH_INVERT_Y RX3_FPS RX3_FILTER RX3_FW_IDLE_FPS RX3_FW_FPS RX3_CPU_MAX_MHZ RX3_QUANTIZE RX3_AUTO_RESTART RX3_FW_BPP RX3_SEARCH_LATIN RX3_TEMPO_WHOLE_BPM RX3_BROWSE_BACK RX3_BRIDGE_LOG RX3_JOG_SCALE RX3_JOG_DEADZONE RX3_LOG_MAX_MB RX3_RMX RX3_RMX_LEVEL_CC
 
 # A clone made with sudo leaves this directory owned by root, which would put the chroot somewhere
 # like /root/rx3-rootfs. Judge that by the account's home directory rather than by uid, because the

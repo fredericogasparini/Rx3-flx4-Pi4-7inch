@@ -257,6 +257,15 @@ after that. Unless a change says otherwise, it has been tested only in the PC em
 - `RX3_RMX=0` leaves the player as it was. `build-rootfs.sh` compiles the library, makes the artwork and copies the
   sounds; `rx3-start.sh` and the emulator preload it and pass the `RX3_RMX_*` settings on.
 
+## Browsing from the controller
+
+- The BROWSE knob push in a list of tracks (a playlist, a folder's tracks) goes back a level, as SHIFT + push does,
+  instead of opening the track's menu. A runtime hook in `control-shim.c` on `BrowseEnter` (0x101b84) acts only when
+  the knob called it (`UiKey_EncoderPush`), so a touch on a track still opens its menu. `RX3_BROWSE_BACK=0` turns it
+  off.
+- SHIFT + LOAD on deck 2 (FLX4: note 0x7A on MIDI channel 7) closes the screen that is up and goes back to the decks:
+  the bridge taps BROWSE (with the firmware's SHIFT let go) until the deck screen is back, at most three times.
+
 ## Still to check on a Pi
 
 - The 1024x600 HDMI panel: EDID, `RX3_DISPLAY=hdmi` and the USB touch axes.
