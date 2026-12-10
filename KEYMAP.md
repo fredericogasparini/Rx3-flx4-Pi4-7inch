@@ -99,8 +99,13 @@ The FLX4's lights follow the firmware's own LEDs, with the timing rekordbox uses
   MY SETTINGS, waveform zoom, deck panels.
 - **Side column** **(fork)**, when `RX3_FIT=fit` leaves spare width (1024x600: 64 px): SOURCE, BROWSE, TAG LIST,
   PLAYLIST, SEARCH, MENU (hold: UTILITY) and SHORTCUT. The button for the current screen is lit in the RX3's
-  selection blue. Without spare width, the first five sit along the top of the picture.
-- **Status badge** **(fork)** at the foot of the side column, empty while all is well: **AUDIO STOP** (the firmware's
+  selection blue.
+- **Top bar** **(fork)**, without spare width (1280x800, or a stretched picture): SOURCE, BROWSE, TAG LIST, PLAYLIST,
+  SEARCH and the MENU gear (hold: UTILITY), at the right of the header between the search field and INFO, in the same place on
+  every screen. It covers the recording timers.
+- **BROWSE held 0.5 s** **(fork)** (top bar or side column): SHORTCUT.
+- **Status badge** **(fork)** at the foot of the side column (without one: a thin strip along the bottom edge), empty
+  while all is well: **AUDIO STOP** (the firmware's
   audio stopped), **LOW POWER** (under-voltage), **CPU SLOW** (throttling), **HOT nn C** (amber from 75 °C, red from
   80 °C).
 - **VINYL / SLIP / Q** **(fork)** at the right end of each deck's title bar: the jog mode, SLIP and QUANTIZE for that

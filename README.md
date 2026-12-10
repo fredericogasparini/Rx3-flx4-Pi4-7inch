@@ -161,7 +161,8 @@ The installer's display options go in `handoff/rx3-display.conf`, which override
 | BROWSE push in a list of tracks | BACK a level |
 | SHIFT + LOAD (deck 2) | Back to the decks from any screen |
 
-On the touch screen: the side column (SOURCE, BROWSE, TAG LIST, PLAYLIST, SEARCH, MENU, SHORTCUT), VINYL / SLIP / Q in
+On the touch screen: the side column (SOURCE, BROWSE, TAG LIST, PLAYLIST, SEARCH, MENU, SHORTCUT; without spare width,
+as at 1280x800, a top bar with the first five and the MENU gear), VINYL / SLIP / Q in
 each deck's title bar, the selected COLOR FX in the deck boxes, EJECT USBn on SOURCE and POWER OFF on UTILITY, and the
 RMX: the BEAT FX tab becomes an RMX-1000 style remix row (rolls, drum sounds, OVERDUB, KEY).
 
