@@ -101,6 +101,23 @@ def deck_showing():
         return True
     finally: os.close(fd)
 
+# SHIFT + LOAD (right) closes whatever screen is up and goes back to the decks. Tapping BROWSE on the browse screens
+# closes them; from another screen (SOURCE, SEARCH...) the first tap opens the browse screen and the next closes it.
+# So: tap BROWSE until the deck screen is back, at most three times, on a thread of its own (the screen takes a
+# moment to change).
+closing = [False]
+def close_screen():
+    if closing[0]: return
+    closing[0] = True
+    def run():
+        try:
+            for _ in range(3):
+                if deck_showing(): return
+                unshifted(lambda: (send(K['browse'], 0), send(K['browse'], 2)))   # not SHIFT + BROWSE
+                time.sleep(0.6)
+        finally: closing[0] = False
+    threading.Thread(target=run, daemon=True).start()
+
 # ---- MIDI note -> (key, channel-kind) for deck note channels (0x90/0x91) ----
 DECK_NOTES = {0x0B: 'play', 0x0C: 'cue', 0x3F: 'shift', 0x10: 'loopin', 0x11: 'loopout', 0x4D: 'reloop',
               0x4C: 'loopin', 0x4E: 'loopout', 0x50: 'reloop',   # SHIFT + LOOP IN/OUT/RELOOP: during a loop, LOOP IN or
@@ -294,6 +311,7 @@ def note(status, n, vel):
         if n == 0x00 and down: cfx_toggle(); return                                          # SMART CFX: effect on / off
         if n == 0x08 and down: cfx_index = (cfx_index + 1) % len(CFX); remember(); unshifted(select_cfx); return  # SHIFT + SMART CFX: next effect
         if n == 0x01 and down: xfader_set(not xfader_on); return                            # SMART FADER: crossfader THRU / curve
+        if n == 0x7A and down: close_screen(); return                                        # SHIFT + LOAD (right): back to the decks
         m = MIXER_NOTES.get(n)
         if m:
             key, deck = m

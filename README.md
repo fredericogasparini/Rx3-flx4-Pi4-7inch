@@ -129,6 +129,7 @@ The installer's display options go in `handoff/rx3-display.conf`, which override
 | `RX3_CPU_MAX_MHZ` | `2000` | The CPU clock limit while the player runs. `0` leaves the clock alone. |
 | `RX3_SEARCH_LATIN` | `1` | SEARCH ignores accents: NINO finds NIÑO. `0` keeps the firmware's own search. |
 | `RX3_TEMPO_WHOLE_BPM` | `1` | The tempo fader moves in whole BPM (124.0, 125.0, 126.0...). `0` keeps the firmware's fine steps. |
+| `RX3_BROWSE_BACK` | `1` | The BROWSE knob push in a list of tracks goes back a level (like SHIFT + push). `0` keeps the firmware's push, which opens the track's menu. |
 | `RX3_QUANTIZE` | `on` | QUANTIZE on both decks at start: `on` or `off`. |
 | `RX3_AUTO_RESTART` | `1` | Restarts the player if it stops or its audio stops. |
 | `RX3_LOGDIR` | `/run/rx3` | Where the `rx3-*.log` files go. The default is RAM, so the SD card is not written during a set and the logs are lost on a reboot; `~` keeps them on the card. |
@@ -154,6 +155,8 @@ The installer's display options go in `handoff/rx3-display.conf`, which override
 | SHIFT + SMART CFX | Selects the next COLOR FX: FILTER, SPACE, DUB, SWEEP, NOISE, CRUSH |
 | SMART FADER | CROSS FADER CURVE: THRU (the default, light off) ↔ curve 2 (light on) |
 | SHIFT + BEAT ▶ / ◀ | BEAT FX TAP / AUTO |
+| BROWSE push in a list of tracks | BACK a level |
+| SHIFT + LOAD (deck 2) | Back to the decks from any screen |
 
 On the touch screen: the side column (SOURCE, BROWSE, TAG LIST, PLAYLIST, SEARCH, MENU, SHORTCUT), VINYL / SLIP / Q in
 each deck's title bar, the selected COLOR FX in the deck boxes, EJECT USBn on SOURCE and POWER OFF on UTILITY.

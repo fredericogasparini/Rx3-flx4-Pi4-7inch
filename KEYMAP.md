@@ -74,9 +74,10 @@ The FLX4's lights follow the firmware's own LEDs, with the timing rekordbox uses
 | Control | RX3 |
 |---|---|
 | BROWSE turn | Rotary selector (scroll lists) |
-| BROWSE push | Deck screen: open the library where you left it. Any other screen: select / open the focused item (e.g. the highlighted USB on the SOURCE screen) |
+| BROWSE push | Deck screen: open the library where you left it. Any other screen: select / open the focused item (e.g. the highlighted USB on the SOURCE screen). In a list of tracks (a playlist, a folder's tracks): BACK a level, instead of the track's menu **(fork, `RX3_BROWSE_BACK`)** |
 | SHIFT + BROWSE push | BACK |
 | LOAD (deck 1 / deck 2) | Load the highlighted track |
+| SHIFT + LOAD (deck 2) | Close the screen that is up and go back to the decks **(fork)** |
 
 ## Beat FX
 
@@ -128,7 +129,7 @@ FLX4 controls that send MIDI the bridge ignores (see [`ROADMAP.md`](ROADMAP.md),
 - SHIFT + CUE (jump to track start), SHIFT + jog touch, SHIFT + BEAT FX ON/OFF, SHIFT + BROWSE turn.
 - SHIFT + pads in BEAT LOOP / BEAT JUMP mode (e.g. beat jump size).
 - Standalone Keyboard, Key Shift and Sampler functions. Their controller layers are used for RX3 pad modes.
-- SHIFT + LOAD.
+- SHIFT + LOAD on deck 1.
 
 RX3 functions with no FLX4 control: MASTER TEMPO (key lock), REVERSE, beat FX on the MIC channel, MIC/AUX inputs,
 recording. VINYL, SLIP and QUANTIZE have touch buttons; most of the rest is reachable in the firmware's own touch UI.
