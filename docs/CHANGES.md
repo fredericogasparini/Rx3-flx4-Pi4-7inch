@@ -233,6 +233,30 @@ after that. Unless a change says otherwise, it has been tested only in the PC em
 - Checked and left as is: `put_loads` in `control-shim.c` passes the engine pointer to `DjEngineIF::isLoaded` /
   `isLoading`, but both ignore it and read the PlayEngine at 0x011497d0, which the shim checks first.
 
+## The RMX (after the XDJ-RX3 Toolkit)
+
+- `handoff/rmx/`: an RMX-1000 style remix effect on the MASTER output, as a library preloaded into the player
+  (`librx3_rmx.so`). It is derived from the [XDJ-RX3 Toolkit](https://rx3.marcocinquantasei.com) 1.42 (MPL-2.0): its
+  core and its RMX-1000 Roll module. Everything else the Toolkit carries was left out: the module framework and
+  loader, the browse service, the OSC, the master roll, the KEY knob mode and the opt-in chain tempo. What remains is one core (hooks, keys
+  and pads, the master bus, the screen) and one module.
+- The BEAT FX tab reads RMX and shows one row in the BEAT FX / X-PAD strip: KEY | H, the X-PAD, the four sounds,
+  BPM | OD | X. KEY is changed by dragging up or down on it (a semitone per 12 px, after 10 px of slop, so a
+  finger fits), and a single tap resets it to 0. The X-PAD is 65 px tall; the other controls keep 39 px.
+- The row is drawn by the player's own renderer. The tab artwork and the lettering are generated at build time by
+  `rmx/make-assets.py`, from the player's `imagedata.dat` and Liberation Sans, so nothing from the firmware is
+  stored in the repository. `patch-player.py` raises the image lookup's bound (0x1d192c) so the private images are
+  found.
+- The second page (BPM): QUANTIZE is one on/off button, + and - of the tempo repeat while held, the tempo buttons
+  are wider (the page has its own shares of the row) and `>` takes you back. OVERDUB is labelled OD, with more room
+  for the BPM button.
+- The tempo hint from the MASTER deck now works: the Toolkit's version never found the deck's BPM; it is read from
+  the master deck directly.
+- The controller bridge puts the AUX selector on PORTABLE (which arms the RMX) and makes the MIC LEVEL knob the RMX's
+  level (`RX3_RMX_LEVEL_CC`, `0x05`).
+- `RX3_RMX=0` leaves the player as it was. `build-rootfs.sh` compiles the library, makes the artwork and copies the
+  sounds; `rx3-start.sh` and the emulator preload it and pass the `RX3_RMX_*` settings on.
+
 ## Still to check on a Pi
 
 - The 1024x600 HDMI panel: EDID, `RX3_DISPLAY=hdmi` and the USB touch axes.
@@ -241,3 +265,4 @@ after that. Unless a change says otherwise, it has been tested only in the PC em
 - The new FLX4 combos and the VINYL / SLIP / Q buttons with the real firmware timing.
 - `install-rx3.sh` with `--fit fit`.
 - The CPU saving of the 16 bpp firmware depth.
+- The RMX: its CPU on the audio thread, and the sound on the FLX4.

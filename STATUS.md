@@ -1,4 +1,4 @@
-# Status — 2026-12-06
+# Status — 2026-12-08
 
 What works, what is unfinished, and what has not been tried. Controls are listed in [`KEYMAP.md`](KEYMAP.md);
 planned work is in [`ROADMAP.md`](ROADMAP.md); the technical detail behind each item is in
@@ -44,6 +44,14 @@ There are two levels of testing here:
   under-voltage readings need a Pi).
 - Unplugging and replugging the FLX4 keeps the crossfader curve, the pad modes and the chosen effects (several
   replugs in a row).
+
+**RMX** (`handoff/rmx/`)
+- In the emulator, with the build before the clean-up: the RMX tab and row, the rolls and sounds on the master, KEY
+  by dragging (and a tap back to 0), the 65 px X-PAD, the MIC LEVEL knob as its level.
+- The cleaned-up library in the repository: loads in the emulator (sounds, artwork, AUX on PORTABLE, the RMX tab),
+  with the audio thread well inside its budget under qemu. The row as it is now (OD, the second page's QUANTIZE on/off,
+  + / - repeating while held, `>`) was tried there too.
+- Not yet on a Pi: its CPU on the audio thread, and the sound through the FLX4.
 
 **Emulator sound (development only)**
 - Master and headphones play on the FLX4 plugged into the PC, in real time with no underruns, clicks or echo, about

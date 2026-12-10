@@ -34,6 +34,7 @@ card and a 1024x600 HDMI panel with USB touch. User-facing docs: [README.md](REA
 | `handoff/rx3-start.sh`, `rx3-stop.sh`, `mount-rx3.sh`, `*-hotplug.sh`, `rx3-watchdog.sh` | Start-up, mounts, USB and controller hotplug, watchdog (run by the `rx3` service) |
 | `handoff/build-rootfs.sh` | Builds the chroot from the recovered firmware and compiles `fbshim.so` |
 | `handoff/install.sh`, `install-rx3.sh` | Install on the Pi (`install.sh doctor` checks prerequisites) |
+| `handoff/rmx/` | The RMX (MPL-2.0, from the XDJ-RX3 Toolkit): `librx3_rmx.so`, preloaded after `fbshim.so` when `RX3_RMX=1`; `make-assets.py` makes its artwork from `imagedata.dat` at build time. See its README |
 | `pc/` | PC-only emulator and tools (below) |
 
 ## The firmware: recovering and unpacking it

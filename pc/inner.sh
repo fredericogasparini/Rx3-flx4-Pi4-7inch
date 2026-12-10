@@ -70,9 +70,13 @@ if [ -d /usb ]; then
 fi
 mtab
 
-echo "pc: starting rbp-pi under qemu-arm"
+# The RMX as on the Pi (rx3-start.sh): its library preloaded unless RX3_RMX=0, every RX3_RMX_* setting passed on.
+PRELOAD=/lib/fbshim.so
+[ "${RX3_RMX:-1}" != 0 ] && [ -f "$R/lib/librx3_rmx.so" ] && PRELOAD=$PRELOAD:/lib/librx3_rmx.so
+RMX_ENV=$(env | grep '^RX3_RMX_[A-Z_]*=[^ ]*$' | tr '\n' ' ')
+echo "pc: starting rbp-pi under qemu-arm (preloading $PRELOAD)"
 chroot --userspec="$U:$U" "$R" /bin/busybox sh -c \
-    "cd /root/pdj && exec env LD_PRELOAD=/lib/fbshim.so:/tmp/pcaudio.so RX3_FW_IDLE_FPS=${RX3_FW_IDLE_FPS:-10} RX3_QUANTIZE=${RX3_QUANTIZE:-on} RX3_SEARCH_LATIN=${RX3_SEARCH_LATIN:-1} RX3_TEMPO_WHOLE_BPM=${RX3_TEMPO_WHOLE_BPM:-1} /root/pdj/rbp-pi -a" \
+    "cd /root/pdj && exec env LD_PRELOAD=$PRELOAD:/tmp/pcaudio.so $RMX_ENV RX3_FW_IDLE_FPS=${RX3_FW_IDLE_FPS:-10} RX3_QUANTIZE=${RX3_QUANTIZE:-on} RX3_SEARCH_LATIN=${RX3_SEARCH_LATIN:-1} RX3_TEMPO_WHOLE_BPM=${RX3_TEMPO_WHOLE_BPM:-1} /root/pdj/rbp-pi -a" \
     >"$LOG" 2>&1 </dev/null &
 RBP=$!
 

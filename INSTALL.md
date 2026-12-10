@@ -72,7 +72,8 @@ run for anything missing. Fix every `MISS` before going on.
 ./build-rootfs.sh
 ```
 
-This assembles the chroot, patches the player, and compiles the preload shim. It stops with an
+This assembles the chroot, patches the player, compiles the preload shim and the RMX (`handoff/rmx/`, whose artwork
+it generates with `python3-pil` and Liberation Sans). It stops with an
 explicit message if step 2 was incomplete. Expect roughly 6.5 GB in `~/rx3-rootfs` and a minute of
 work. You do not run `patch-player.py` yourself — `build-rootfs.sh` calls it at the right moment,
 after copying the recovered player into place.

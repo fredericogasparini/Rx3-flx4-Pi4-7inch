@@ -68,6 +68,7 @@ The FLX4's lights follow the firmware's own LEDs, with the timing rekordbox uses
 | MASTER LEVEL | Master level |
 | MASTER CUE | Master to headphones on/off |
 | HEADPHONES LEVEL / MIX | Headphone level / cue–master mix |
+| MIC LEVEL | The RMX's level (`RX3_RMX_LEVEL_CC`); the bridge puts the AUX selector on PORTABLE, which arms the RMX **(fork)** |
 
 ## Browse and load
 
@@ -111,6 +112,11 @@ The FLX4's lights follow the firmware's own LEDs, with the timing rekordbox uses
   the firmware's 0.02–0.05 % steps. In WIDE (0.5 % steps) it lands on the nearest step, so 125.3 can show. A track
   without a beat grid keeps the fine steps, and a track loaded with the fader off centre keeps the fader's
   percentage until the fader moves. `RX3_TEMPO_WHOLE_BPM=0` turns this off.
+- **RMX** **(fork)**: the BEAT FX tab reads RMX; a tap turns the BEAT FX / X-PAD strip into the RMX row: KEY | H,
+  the X-PAD, KICK SNARE CLAP H.HAT, BPM | OD | X. Drag up or down on KEY for the pitch (a semitone per 12 px),
+  tap it to reset it to 0. STATUS or a pad-mode key brings the player's panels back. While the row is up, BEAT LOOP
+  pads play it: deck 1 pads 1..7 roll (1/16 to 4 beats), 8 HOLD; deck 2 pads 1..4 the sounds, 5 OVERDUB, 6 DELETE
+  (hold), 8 HOLD. Details in [handoff/rmx/README.md](handoff/rmx/README.md).
 - **USB mouse** (when no touch panel): left = touch, wheel = browse, right = BACK, middle = ENTER.
 
 ## USB keyboard

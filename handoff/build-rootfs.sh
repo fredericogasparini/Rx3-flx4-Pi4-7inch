@@ -40,6 +40,13 @@ cp -f $X/player/pdj/rbp $H/pi-runtime/rbp
 cd $H && python3 patch-player.py && cp -f rbp-pi $R/root/pdj/rbp-pi && chmod 755 $R/root/pdj/rbp-pi
 echo "== shim"
 cd $H && arm-linux-gnueabi-gcc -march=armv7-a -mfpu=neon -mfloat-abi=softfp -shared -fPIC -O2 -fomit-frame-pointer -fno-builtin -nostdlib -o $R/lib/fbshim.so fbshim.c control-shim.c
+echo "== RMX (rmx/README.md): librx3_rmx.so, its artwork (from the player's own imagedata.dat) and its drum sounds"
+cd $H && arm-linux-gnueabi-gcc -std=gnu11 -march=armv7-a -mfpu=neon -mfloat-abi=softfp -shared -fPIC -O2 -fomit-frame-pointer \
+  -fno-builtin -nostdlib -fvisibility=hidden -Wall -Wextra -Wno-unused-parameter -o $R/lib/librx3_rmx.so \
+  rmx/core/rx3_hooks.c rmx/core/rx3_input.c rmx/core/rx3_audio.c rmx/core/rx3_screen.c rmx/roll/rx3_rmx.c -lgcc
+mkdir -p $R/root/pdj/rmx
+python3 rmx/make-assets.py $X/gui/pset/imagedata/imagedata.dat $R/root/pdj/rmx
+cp -f rmx/sounds/*.wav $R/root/pdj/rmx/
 echo "== disable vendor GPU driver (software DirectFB)"
 mkdir -p $R/usr/lib/disabled
 [ -e $R/usr/lib/directfb-1.4-0/gfxdrivers/libdirectfb_gal.so ] && mv $R/usr/lib/directfb-1.4-0/gfxdrivers/libdirectfb_gal.so $R/usr/lib/disabled/ || true

@@ -89,13 +89,13 @@ fi
 if ls /usr/share/fonts/truetype/liberation*/LiberationSans-Regular.ttf >/dev/null 2>&1; then
   ok "Liberation Sans (labels in the firmware's style)"
 elif ls /usr/share/fonts/truetype/*/*.ttf >/dev/null 2>&1; then
-  warn "Liberation Sans missing: labels fall back to another font (apt package: fonts-liberation)"
+  warn "Liberation Sans missing: labels fall back to another font, and the RMX has no lettering (apt package: fonts-liberation)"
   MISSING="$MISSING fonts-liberation"
 else
   bad "no TrueType font found, rx3-fb-present needs one to draw labels (apt package: fonts-liberation)"
   MISSING="$MISSING fonts-liberation"
 fi
-python3 -c "import PIL" 2>/dev/null && ok "python3 PIL" || { warn "python3-pil missing (screenshot helpers)"; MISSING="$MISSING python3-pil"; }
+python3 -c "import PIL" 2>/dev/null && ok "python3 PIL" || { warn "python3-pil missing (the RMX artwork, screenshot helpers)"; MISSING="$MISSING python3-pil"; }
 python3 -c "import cryptography" 2>/dev/null && ok "python3 cryptography" || { warn "python3-cryptography missing (needed by recover-firmware.py)"; MISSING="$MISSING python3-cryptography"; }
 have 7z || have bsdtar || { warn "7z missing (needed by recover-firmware.py to unpack the ISO)"; MISSING="$MISSING p7zip-full"; }
 echo
