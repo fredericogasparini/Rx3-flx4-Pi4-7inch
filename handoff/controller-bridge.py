@@ -165,7 +165,14 @@ def jog_watchdog():
             if jog_active[d] and now - jog_last[d] > 0.08: jog_stop(d)
             if search_dir[d] and now - search_last[d] > SEARCH_IDLE: search_set(d, 0)
 threading.Thread(target=jog_watchdog, daemon=True).start()
-jog_scale = float(os.environ.get('RX3_JOG_SCALE', '1'))
+# Jog sensitivity. The ticks map by angle (a turn of the controller's jog = a turn of the RX3's), but a smaller wheel
+# then moves the track further for the same distance under the hand. RX3_JOG_SCALE unset or empty ("auto") matches the
+# distance at the rim instead: the controller's jog diameter (controllers.py jog_mm) over the RX3's, 153 mm (the
+# DDJ-800's jog, which the XDJ-RX3 shares); FLX4 111.6 mm -> 0.73. A number sets the scale itself (1 = by angle).
+RX3_JOG_MM = 153.0
+jog_scale_env = os.environ.get('RX3_JOG_SCALE', '').strip()
+# Fractions of a tick (and of a pulse) left over by a scale below 1, carried to the next tick so slow turns still move.
+jog_frac = {1: 0.0, 2: 0.0}; jog_pulse_frac = {1: 0.0, 2: 0.0}
 # The RMX (rmx/, librx3_rmx.so) arms with the AUX selector (key 0x4409) on PORTABLE and takes its level from the AUX
 # knob (key 0x440a, operation 5, raw 0..1023 like the panel's). The FLX4 has neither: the bridge puts the selector on
 # PORTABLE once it starts, and RX3_RMX_LEVEL_CC names the mixer knob (MIDI channel 7, its CC) that becomes the AUX
@@ -384,10 +391,13 @@ def cc(status, c, v):
                     jog_held[deck] += delta
                     if abs(jog_held[deck]) < JOG_DEADZONE: return
                     delta = jog_held[deck]; jog_held[deck] = 0; jog_open[deck] = True
-            jog_pos[deck] = (jog_pos[deck] + round(delta * JOG_PULSES_PER_TICK * jog_scale)) & 0xFFFF
+            p = jog_pulse_frac[deck] + delta * JOG_PULSES_PER_TICK * jog_scale; whole = int(p); jog_pulse_frac[deck] = p - whole
+            jog_pos[deck] = (jog_pos[deck] + whole) & 0xFFFF
+            t = jog_frac[deck] + delta * jog_scale; ticks = int(t); jog_frac[deck] = t - ticks
+            if not ticks: return            # under one tick so far: it goes out with the next
             if ctl_id == 'flx4' and not jog_active[deck]:
                 send(LEAVE_CUE_STANDBY, 0, deck)
-            send(K['jog'], 4, deck, int(delta * jog_scale), float(delta), jog_pos[deck]); jog_moved(deck); return
+            send(K['jog'], 4, deck, ticks, float(ticks), jog_pos[deck]); jog_moved(deck); return
     elif ch == 4:
         if c == 0x02: msb[(4, 2)] = v; return
         if c == 0x22: analog(K['fxdepth'], 0, (msb.get((4, 2), 0) << 7 | v) / 16383.0); return
@@ -409,6 +419,9 @@ elif found:
 else:
     print('controller-bridge: no known DJ controller connected (%s)' % ', '.join(c['name'] for c in controllers.CONTROLLERS.values()), file=sys.stderr); sys.exit(1)
 CTL = controllers.CONTROLLERS[ctl_id]
+if jog_scale_env and jog_scale_env != 'auto': jog_scale = float(jog_scale_env)
+else: jog_scale = round(CTL['jog_mm'] / RX3_JOG_MM, 3) if CTL.get('jog_mm') else 1.0
+print('controller-bridge: jog scale %.3f%s' % (jog_scale, '' if jog_scale_env and jog_scale_env != 'auto' else ' (auto: jog size)'), flush=True)
 dev = sys.argv[1] if len(sys.argv) > 1 else (controllers.midi_device(found[0][0]) if found else None)
 if not dev: print('controller-bridge: %s has no MIDI device' % CTL['name'], file=sys.stderr); sys.exit(1)
 print('controller-bridge: %s on %s' % (CTL['name'], dev), flush=True)
