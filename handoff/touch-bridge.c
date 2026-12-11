@@ -22,7 +22,7 @@ struct finger {int x,y,down,active,region,escalated,slot;long down_at;};
 static int control;
 static struct ui_state *state;
 static long millis(void){struct timespec t;clock_gettime(CLOCK_MONOTONIC,&t);return t.tv_sec*1000+t.tv_nsec/1000000;}
-#define SHORTCUT_HOLD_MS 2000
+#define SHORTCUT_HOLD_MS 500          /* like the firmware's MENU hold for UTILITY (measured ~0.5 s in the emulator) */
 /* The firmware's picture (read only), for which screen is up: the shim's 32-bit snapshot of the last finished frame
    (fb-frame.h), which stays 32-bit when the firmware draws at 16 bpp; the live picture only with an old shim. */
 static const unsigned char *source_fb=0;
@@ -54,7 +54,7 @@ static int request_poweroff(void){
 #define K_BACK 0x420d
 /* One record to the control shim's FIFO (control-shim.c). op: 0 press, 2 release, 4 / 5 analog or switch value. */
 static void command(int key,int op,int ch,int value,float a){struct command c={key,op,ch,value,a,0};if(write(control,&c,sizeof(c))!=sizeof(c))perror("control");}
-/* Top-bar buttons send their key as a tap on release, so a hold can mean something else: BROWSE held 2 s opens the
+/* Top-bar buttons send their key as a tap on release, so a hold can mean something else: BROWSE held 0.5 s opens the
    SHORTCUT settings screen (LCD/jog brightness, vinyl speed adjust, waveform colour, quantize, headphone mono/split,
    fader curve ...) instead of the plain browse tap. */
 static void shortcut_open(void){command(K_SHORTCUT,0,0,0,0);command(K_SHORTCUT,2,0,0,0);}

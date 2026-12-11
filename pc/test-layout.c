@@ -39,19 +39,28 @@ int main(void){
   printf("button column: %dx%d px buttons\n",w,h);
   CHECK(ui_col_at(&c,100,100)==-1&&!ui_col_rect(&b,0,&x,&y,&w,&h)&&ui_col_at(&b,1000,30)==-1);
   CHECK(ui_nav_active(SCR_UTILITY,-1)==UI_MENU&&ui_nav_active(SCR_SHORTCUT,-1)==UI_SHORTCUT);}
- /* In-frame UI geometry (firmware pixels): the top bar stays in the header strip that the deck screen (REMAIN box to
-    x 640, recording timer from 1075) and the browse screens (timer from ~965) leave empty; the SEARCH column under
-    the SEARCH tab (ends y 120) and above the keyboard (starts y 518); nothing overlaps; hits find each item. */
+ /* In-frame UI geometry (firmware pixels): the top bar (five screens and the MENU gear) sits in the same place on
+    every screen, right of the SEARCH screen's search field (ends x ~775) and left of INFO (from x ~1185), in the
+    header (browse screens: to y ~50; deck: waveform ticks from y ~55); buttons in order, not overlapping, taller
+    than the old 36 px; hits find each item. */
  {int x,y,w,h,px=-1;
-  for(int i=0;i<UI_NAV;i++){CHECK(ui_nav_rect(SCR_DECK,i,&x,&y,&w,&h));CHECK(x>=650&&x+w<=960&&y>=0&&y+h<=48&&x>px);px=x+w;
-   CHECK(ui_item_at(SCR_BROWSE,0,1,x+w/2,y+h/2)==i);}
-  printf("top bar: x %d..%d, %d px per button\n",UI_BAR_RIGHT-UI_NAV*UI_BAR_W-(UI_NAV-1)*UI_BAR_GAP,UI_BAR_RIGHT,UI_BAR_W);
-  px=-1;for(int i=0;i<UI_NAV;i++){CHECK(ui_nav_rect(SCR_SEARCH,i,&x,&y,&w,&h));CHECK(x>=0&&x+w<=100&&y>=120&&y+h<=518&&y>px);px=y+h;
-   CHECK(ui_item_at(SCR_SEARCH,0,1,x+w/2,y+h/2)==i);}
-  CHECK(!ui_nav_rect(SCR_OTHER,0,&x,&y,&w,&h)&&ui_item_at(SCR_OTHER,0,1,700,20)==-1);
+  static const int scr[]={SCR_DECK,SCR_BROWSE,SCR_SEARCH,SCR_SOURCE,SCR_UTILITY,SCR_SHORTCUT};
+  for(unsigned s=0;s<sizeof scr/sizeof scr[0];s++){px=-1;
+   for(int k=0;k<UI_BAR_N;k++){int x0,y0,w0,h0;CHECK(ui_bar_rect(scr[s],k,&x,&y,&w,&h));ui_bar_rect(SCR_DECK,k,&x0,&y0,&w0,&h0);
+    CHECK(x==x0&&y==y0&&w==w0&&h==h0);                                                      /* same on every screen */
+    CHECK(x>=780&&x+w<=1182&&y>=0&&y+h<=50&&h>36&&w>=44&&x>px);px=x+w;
+    CHECK(ui_item_at(scr[s],0,1,x+w/2,y+h/2)==ui_bar_item[k]&&ui_item_at(scr[s],0,1,x,y)==ui_bar_item[k]&&ui_item_at(scr[s],0,1,x+w-1,y+h-1)==ui_bar_item[k]);
+    CHECK(ui_item_at(scr[s],0,0,x+w/2,y+h/2)==-1);}}                                        /* side column: not in the picture */
+  CHECK(ui_bar_item[UI_BAR_N-1]==UI_MENU);for(int k=0;k<UI_NAV;k++)CHECK(ui_bar_item[k]==k);
+  CHECK(ui_item_at(SCR_SEARCH,0,1,775,25)==-1&&ui_item_at(SCR_SEARCH,0,1,500,25)==-1);       /* the search field stays free */
+  CHECK(ui_item_at(SCR_BROWSE,0,1,1200,25)==-1&&ui_item_at(SCR_DECK,0,1,900,UI_BAR_Y+UI_BAR_H)==-1);
+  printf("top bar: x %d..%d y %d..%d, %dx%d px per button\n",UI_BAR_LEFT,UI_BAR_RIGHT,UI_BAR_Y,UI_BAR_Y+UI_BAR_H,UI_BAR_W,UI_BAR_H);
+  CHECK(!ui_bar_rect(SCR_OTHER,0,&x,&y,&w,&h)&&ui_item_at(SCR_OTHER,0,1,UI_BAR_LEFT+5,20)==-1&&!ui_bar_rect(SCR_DECK,UI_BAR_N,&x,&y,&w,&h));
+  /* The status strip: the bottom rows of the picture, full width, under everything the UI draws. */
+  CHECK(UI_STRIP_Y+UI_STRIP_H==FW_H&&UI_STRIP_H>=8&&UI_STRIP_H<=16&&UI_STRIP_Y>DB_Y+DB_H);
   ui_eject_rect(&x,&y,&w,&h);CHECK(ui_item_at(SCR_SOURCE,1,1,x+5,y+5)==UI_EJECT&&ui_item_at(SCR_SOURCE,0,1,x+5,y+5)==-1&&ui_item_at(SCR_DECK,1,1,x+5,y+5)==-1);
   ui_power_rect(&x,&y,&w,&h);CHECK(ui_item_at(SCR_UTILITY,0,1,x+5,y+5)==UI_POWER&&ui_item_at(SCR_DECK,0,1,x+5,y+5)==-1);
-  {int nx,ny,nw,nh;ui_nav_rect(SCR_UTILITY,UI_NAV-1,&nx,&ny,&nw,&nh);CHECK(nx+nw<=x);}           /* POWER OFF right of the bar */
+  {int nx,ny,nw,nh;ui_bar_rect(SCR_UTILITY,0,&nx,&ny,&nw,&nh);CHECK(x+w<=nx&&x>=300);}            /* POWER OFF left of the bar */
   CHECK(ui_nav_active(SCR_SOURCE,-1)==UI_SOURCE&&ui_nav_active(SCR_SEARCH,UI_PLAYLIST)==UI_SEARCH&&ui_nav_active(SCR_DECK,UI_BROWSE)==-1);
   CHECK(ui_nav_active(SCR_BROWSE,-1)==UI_BROWSE&&ui_nav_active(SCR_BROWSE,UI_PLAYLIST)==UI_PLAYLIST&&ui_nav_active(SCR_BROWSE,UI_SOURCE)==UI_BROWSE);
   CHECK(rx3_screen(0)==SCR_OTHER&&ui_source_row(0)==-1&&ui_row_slot(-1)==0);}

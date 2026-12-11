@@ -18,6 +18,11 @@ There are two levels of testing here:
 - `RX3_FILTER=area-sharp`: sharper text and waveforms than bilinear (measured 13.9 against 11.5 at 1024x600).
 - Side column: SOURCE, BROWSE, TAG LIST, PLAYLIST, SEARCH, MENU (hold: UTILITY), SHORTCUT, with the current screen's
   button lit, including after coming back from SOURCE.
+- 1280x800 (no side column): the top bar (SOURCE, BROWSE, TAG LIST, PLAYLIST, SEARCH, MENU gear) in the same place on
+  every screen, checked on deck, browse, SEARCH, SOURCE, UTILITY and SHORTCUT, each button hit; the status strip
+  along the bottom (with `RX3_STATUS_TEST=audio`). POWER OFF moved left of the bar on UTILITY, into a part of the
+  header the firmware leaves empty (checked on a captured frame); not tapped or held there yet.
+- BROWSE held 0.5 s opens SHORTCUT.
 - VINYL / SLIP / Q in each deck's title bar, lit from the firmware's LEDs.
 - The selected COLOR FX in the deck boxes, blue while on.
 - EJECT USBn on SOURCE (hold 2 s), POWER OFF on UTILITY (hold 3 s): drawn and timed. Not tried with a real stick

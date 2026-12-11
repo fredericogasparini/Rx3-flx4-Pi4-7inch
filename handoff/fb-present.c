@@ -256,7 +256,9 @@ static void fw_text(int cx,int cy,const char *s,int cap,uint32_t c){text_into(co
 static void fw_hold(int x,int y,int w,int h,int pct,const char *text,int cap){
  fw_button(x,y,w,h,UI_DOWN,1);if(pct>0)fw_box(x+1,y+1,(w-2)*(pct>100?100:pct)/100,h-2,UI_BLUE);
  fw_text(x+w/2,y+h/2,text,cap,0xffffff);}
-static int ui_scr=-1,ui_slot;static unsigned ui_last=~0u;
+static int ui_scr=-1,ui_slot;static unsigned long long ui_last=~0ull;
+static int status_code,status_temp;
+static void strip_draw(void);
 static int band_dirty(int y,int h){for(int k=y;k<y+h;k++)if(rowdirty[k])return 1;return 0;}
 /* COLOR FX in the deck boxes (deck screen): the chosen effect, on the "Bars" row of DECK 1 and DECK 2, blue while it
    is on. controller-bridge.py writes "<NAME> <on>" to <chroot>/tmp/rx3-cfx; read at most every 100 ms. */
@@ -303,20 +305,25 @@ static void cfx_draw(void){
 /* Bands of firmware rows the UI can cover, for redraws when it changes. */
 static void ui_mark(void){
  for(int y=0;y<UI_BAR_Y+UI_BAR_H+2;y++)rowdirty[y]=1;
- for(int y=UI_COL_Y;y<UI_COL_Y+UI_NAV*UI_COL_STEP;y++)rowdirty[y]=1;
+ for(int y=UI_STRIP_Y;y<FW_H;y++)rowdirty[y]=1;
  int x,yy,w,h;ui_eject_rect(&x,&yy,&w,&h);for(int y=yy;y<yy+h;y++)rowdirty[y]=1;
 }
 static void ui_frame(int took,int all,const struct ui_state *st){
  if(took){ui_scr=rx3_screen((const unsigned char*)prev);ui_slot=ui_scr==SCR_SOURCE?ui_row_slot(ui_source_row((const unsigned char*)prev)):0;}
- unsigned sig=(unsigned)ui_scr|(unsigned)ui_slot<<4|(st->pressed&0xff)<<8|(st->hold_progress&0x7f)<<16|((unsigned)(st->ui_nav+1)&15)<<24;
+ unsigned long long sig=(unsigned)ui_scr|(unsigned)ui_slot<<4|(unsigned long long)(st->pressed&0x3ff)<<8|(unsigned long long)(st->hold_progress&0x7f)<<18|
+  (unsigned long long)((unsigned)(st->ui_nav+1)&15)<<25|(unsigned long long)status_code<<29|(unsigned long long)(status_temp&0xff)<<32;
  if(sig!=ui_last||all){ui_mark();cfx_mark();db_mark();ui_last=sig;}
  if(cfx_poll())cfx_mark();
  if(db_poll())db_mark();
  for(int y=0;y<FW_H;y++)if(rowdirty[y])memcpy(comp+(size_t)y*FW_W,prev+(size_t)y*FW_W,FW_W*4);
  int active=ui_nav_active(ui_scr,st->ui_nav),x,y,w,h;
- for(int i=0;i<UI_NAV&&!L.nw;i++){if(!ui_nav_rect(ui_scr,i,&x,&y,&w,&h)||!band_dirty(y,h))continue;
-  int down=(st->pressed>>i)&1,on=i==active;uint32_t face=on?UI_BLUE:down?UI_DOWN:UI_FILL;
-  fw_button(x,y,w,h,face,!on);fw_icon(x,y,w,h,i,on?0xffffff:UI_INK,face);}
+ /* The bar's backing: the header's own colour (taken right of the bar, left of INFO), so nothing it covers (timers,
+    result count) peeks through the gaps between the buttons. Backing and buttons are redrawn together. */
+ if(!L.nw&&ui_bar_rect(ui_scr,0,&x,&y,&w,&h)&&band_dirty(UI_BAR_Y-2,UI_BAR_H+4)){
+  fw_box(UI_BAR_LEFT-2,UI_BAR_Y-2,UI_BAR_RIGHT-UI_BAR_LEFT+4,UI_BAR_H+4,prev[2*FW_W+UI_BAR_RIGHT+4]&0xffffff);
+  for(int k=0;k<UI_BAR_N;k++){ui_bar_rect(ui_scr,k,&x,&y,&w,&h);
+   int i=ui_bar_item[k],down=(st->pressed>>i)&1,on=i==active;uint32_t face=on?UI_BLUE:down?UI_DOWN:UI_FILL;
+   fw_button(x,y,w,h,face,!on);fw_icon(x,y,w,h,i,on?0xffffff:UI_INK,face);}}
  if(ui_scr==SCR_SOURCE&&ui_slot){ui_eject_rect(&x,&y,&w,&h);
   if(band_dirty(y,h)){char t[16];snprintf(t,sizeof t,"EJECT USB%d",ui_slot);
    if((st->pressed>>UI_EJECT)&1)fw_hold(x,y,w,h,st->hold_progress,t,15);
@@ -326,14 +333,15 @@ static void ui_frame(int took,int all,const struct ui_state *st){
    else{fw_button(x,y,w,h,UI_FILL,1);fw_text(x+w/2,y+h/2,"POWER OFF",13,UI_INK);}}}
  cfx_draw();
  db_draw();
+ if(!L.nw)strip_draw();
 }
-/* ---- Status badge at the foot of the side column: empty while all is well, otherwise the worst problem, read every
-   2 s. AUDIO STOP: the firmware's audio thread stopped writing (the shim writes "stopped" to <chroot>/tmp/rx3-audio;
+/* ---- Status badge at the foot of the side column (without one: a thin strip along the bottom of the picture):
+   empty while all is well, otherwise the worst problem, read every 2 s. AUDIO STOP: the firmware's audio thread stopped writing (the shim writes "stopped" to <chroot>/tmp/rx3-audio;
    the watchdog restarts the player unless RX3_AUTO_RESTART=0). LOW POWER / THROTTLED: bits 0 (under-voltage now)
    and 2 (throttled now) of the Pi firmware's get_throttled. HOT: the SoC at 75 C or more, red from 80 C, where a
    Pi 4 starts throttling. RX3_STATUS_TEST=audio|power|throttled|warm|hot shows one, to check the look. */
 enum {ST_OK,ST_WARM,ST_HOT,ST_THROTTLED,ST_POWER,ST_AUDIO};
-static int status_code,status_temp;static long status_next;
+static long status_next;
 static int status_poll(void){
  long t=now_us();if(t<status_next)return 0;status_next=t+2000000;
  int code=ST_OK,mc=0;
@@ -363,6 +371,17 @@ static void status_draw(void){
  int size=h*22/100;if(size<7)size=7;   /* capital height */
  text_into(chrome,L.LW,L.LW,L.LH,x+w/2,y+h*3/10,t1,size,0xffffff);
  text_into(chrome,L.LW,L.LW,L.LH,x+w/2,y+h*7/10,t2,size,0xffffff);}
+/* Without a side column: the strip, drawn into the firmware picture (so it scales with it) over its bottom rows. */
+static void strip_draw(void){
+ if(status_code==ST_OK||!band_dirty(UI_STRIP_Y,UI_STRIP_H))return;
+ fw_box(0,UI_STRIP_Y,FW_W,UI_STRIP_H,status_code==ST_WARM?0xe0a000:0xc82828);
+ char t[24];
+ switch(status_code){
+  case ST_AUDIO:strcpy(t,"AUDIO STOP");break;
+  case ST_POWER:strcpy(t,"LOW POWER");break;
+  case ST_THROTTLED:strcpy(t,"CPU SLOW");break;
+  default:snprintf(t,sizeof t,"HOT %dC",status_temp);}
+ fw_text(FW_W/2,UI_STRIP_Y+UI_STRIP_H/2,t,8,0xffffff);}
 /* Side column (pi-controls.h): drawn into the chrome at the panel's resolution, redrawn when the lit or pressed
    button or the status badge changes. Returns 1 when it changed (the caller then refreshes the rows). */
 static int col_draw(const struct ui_state *st){
@@ -625,7 +644,7 @@ int main(int argc,char**argv){
   /* The in-frame UI's own inputs: buttons under a finger, a hold's progress, the last top-bar button. */
   unsigned uistate=state->pressed^(state->hold_progress<<12)^((unsigned)state->ui_nav<<24);
   int btnchg=uistate!=drawn,moved=curx!=last_curx||cury!=last_cury;
-  if(L.nw&&status_poll())btnchg=1;   /* the status badge changes on a still screen too */
+  if(status_poll())btnchg=1;   /* the status badge or strip changes on a still screen too */
   if(!newframe&&!btnchg&&!moved&&!first&&!startup_refresh){
    if(have_snap){struct timespec ts={0,4000000};syscall(SYS_futex,seqp,FUTEX_WAIT,seq,&ts,0,0);}   /* a frame, or 4 ms for the buttons/cursor */
    else wait_vblank(dst);

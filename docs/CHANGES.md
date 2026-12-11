@@ -266,6 +266,23 @@ after that. Unless a change says otherwise, it has been tested only in the PC em
 - SHIFT + LOAD on deck 2 (FLX4: note 0x7A on MIDI channel 7) closes the screen that is up and goes back to the decks:
   the bridge taps BROWSE (with the firmware's SHIFT let go) until the deck screen is back, at most three times.
 
+## Top bar without a side column (1280x800)
+
+- Where the panel has no spare width (1280x800, the firmware's own size, and any stretched panel), the touch buttons
+  sit in one top bar, in the same place on every screen (deck, browse, SEARCH, SOURCE, UTILITY, SHORTCUT): x 784..1176,
+  y 4..48 in firmware pixels, from just right of the SEARCH screen's search field to just left of INFO. They cover the
+  result count, the AND filter and the recording timers. The SEARCH screen's column of buttons under the SEARCH tab is
+  gone, and on the deck screen the bar moved right from x 690..965.
+- A sixth button, the side column's MENU gear: held, it opens UTILITY (the firmware times the hold); it is lit while
+  UTILITY is up. SHORTCUT stays on BROWSE held, now for 0.5 s instead of 2 s, like the
+  firmware's own MENU hold (UTILITY appeared 0.46-0.52 s after the touch, measured in the emulator).
+- The buttons are 62x44 instead of 52x36. The bar has a backing in the header's own colour, so nothing shows between
+  the buttons.
+- POWER OFF on the UTILITY screen moved left of the bar (x 546..776).
+- The status badge (AUDIO STOP, LOW POWER, CPU SLOW, HOT nn C) is a thin strip over the bottom 12 rows of the picture,
+  full width, drawn only while something is wrong.
+- With a side column (1024x600 with `RX3_FIT=fit`) nothing changed.
+
 ## Still to check on a Pi
 
 - The 1024x600 HDMI panel: EDID, `RX3_DISPLAY=hdmi` and the USB touch axes.

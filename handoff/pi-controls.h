@@ -78,10 +78,10 @@ static int rx3_deck_screen_visible(const unsigned char *fb){
    The presenter draws these into its copy of the firmware frame before scaling (so they scale with the picture, in
    the RX3's own flat style), and the touch bridge takes the touches on them instead of passing them to the firmware.
    Geometry in firmware pixels. Which screen is up comes from the frame's own pixels (measured on firmware 1.19):
-   - top bar: SOURCE, BROWSE, TAG LIST, PLAYLIST, SEARCH as icons, in the header strip every screen leaves empty
-     between its title (or the deck screen's REMAIN timer) and the recording timer; the button of the screen that is
-     up has the RX3's selection blue. On the SEARCH screen the search field takes the header, so the same buttons
-     stand in a column under the SEARCH tab instead.
+   - top bar: SOURCE, BROWSE, TAG LIST, PLAYLIST, SEARCH and the MENU gear (as in the side column: held, UTILITY) as icons, in the same place
+     on every screen: the right of the header, from just right of the SEARCH screen's search field (ends at x ~775)
+     to just left of INFO (x ~1185), over the result count, the AND filter and the recording timers, which the
+     buttons cover; the button of the screen that is up has the RX3's selection blue.
    - EJECT: SOURCE screen, under MY SETTINGS MENU, for the highlighted stick; held 2 s like the RX3's USB STOP.
    - POWER OFF: UTILITY screen header; held 3 s, then the Pi shuts down cleanly.
    - VINYL / SLIP / Q: each deck's title bar on the deck screen (below).
@@ -89,16 +89,17 @@ static int rx3_deck_screen_visible(const unsigned char *fb){
 enum {SCR_OTHER,SCR_DECK,SCR_BROWSE,SCR_SEARCH,SCR_SOURCE,SCR_UTILITY,SCR_SHORTCUT};
 enum {UI_SOURCE,UI_BROWSE,UI_TAGLIST,UI_PLAYLIST,UI_SEARCH,UI_NAV,UI_EJECT=UI_NAV,UI_POWER,UI_MENU,UI_SHORTCUT,UI_ITEMS};
 static const int ui_nav_key[UI_NAV]={0x201,0x202,0x203,0x204,0x205};
-#define UI_BAR_W 52
-#define UI_BAR_H 36
+#define UI_BAR_N 6
+static const int ui_bar_item[UI_BAR_N]={UI_SOURCE,UI_BROWSE,UI_TAGLIST,UI_PLAYLIST,UI_SEARCH,UI_MENU};
+#define UI_BAR_W 62
+#define UI_BAR_H 44
 #define UI_BAR_GAP 4
-#define UI_BAR_RIGHT 956          /* the browse screens' recording timer starts at ~965 */
-#define UI_BAR_Y 6
-#define UI_COL_X 6                /* SEARCH screen: column under the SEARCH tab, which ends at y 120 */
-#define UI_COL_Y 128
-#define UI_COL_W 88
-#define UI_COL_H 48
-#define UI_COL_STEP 54
+#define UI_BAR_LEFT 784           /* the SEARCH screen's search field ends at ~775 */
+#define UI_BAR_RIGHT (UI_BAR_LEFT+UI_BAR_N*UI_BAR_W+(UI_BAR_N-1)*UI_BAR_GAP)   /* 1176; INFO starts at ~1185 */
+#define UI_BAR_Y 4                /* to y 48: the browse screens' header ends at ~50, the deck waveform's ticks at ~55 */
+/* Status strip (no side column): the bottom rows of the picture, full width, only while something is wrong. */
+#define UI_STRIP_H 12
+#define UI_STRIP_Y (FW_H-UI_STRIP_H)
 #define UI_EJECT_HOLD_MS 2000
 #define UI_POWER_HOLD_MS 3000
 static const unsigned char *ui_px(const unsigned char *fb,int x,int y){return fb+((size_t)y*FW_W+x)*4;}
@@ -148,11 +149,10 @@ static int rx3_screen(const unsigned char *fb){
  if(ui_grey(t,149,8)){if(title>=75&&title<=100)return SCR_UTILITY;if(title>=136&&title<=165)return SCR_SHORTCUT;}
  return SCR_OTHER;
 }
-/* Top-bar button i (UI_SOURCE..UI_SEARCH) on a screen; 0 where the bar is not shown. */
-static int ui_nav_rect(int screen,int i,int *x,int *y,int *w,int *h){
- if(i<0||i>=UI_NAV||screen==SCR_OTHER)return 0;
- if(screen==SCR_SEARCH){*x=UI_COL_X;*y=UI_COL_Y+i*UI_COL_STEP;*w=UI_COL_W;*h=UI_COL_H;return 1;}
- *w=UI_BAR_W;*h=UI_BAR_H;*y=UI_BAR_Y;*x=UI_BAR_RIGHT-UI_NAV*UI_BAR_W-(UI_NAV-1)*UI_BAR_GAP+i*(UI_BAR_W+UI_BAR_GAP);return 1;
+/* Top-bar button k (its item is ui_bar_item[k]) on a screen; 0 where the bar is not shown. */
+static int ui_bar_rect(int screen,int k,int *x,int *y,int *w,int *h){
+ if(k<0||k>=UI_BAR_N||screen==SCR_OTHER)return 0;
+ *w=UI_BAR_W;*h=UI_BAR_H;*y=UI_BAR_Y;*x=UI_BAR_LEFT+k*(UI_BAR_W+UI_BAR_GAP);return 1;
 }
 /* The button lit as "this screen is up": the screen's own, or, on the browse screens (where BROWSE, TAG LIST and
    PLAYLIST all land), the last of those three tapped. */
@@ -180,12 +180,13 @@ static int ui_row_slot(int row){
  return 0;
 }
 static void ui_eject_rect(int *x,int *y,int *w,int *h){*x=756;*y=604;*w=504;*h=60;}
-static void ui_power_rect(int *x,int *y,int *w,int *h){*x=1040;*y=UI_BAR_Y;*w=230;*h=UI_BAR_H;}
+/* POWER OFF: UTILITY header, left of the top bar. */
+static void ui_power_rect(int *x,int *y,int *w,int *h){*w=230;*x=UI_BAR_LEFT-8-*w;*y=UI_BAR_Y;*h=UI_BAR_H;}
 /* The in-frame item at a firmware point on a screen (UI_*), or -1. eject_slot: the stick EJECT acts on (0 = none);
    bar: 0 when the side column carries the top-bar buttons instead. */
 static int ui_item_at(int screen,int eject_slot,int bar,int fx,int fy){
  int x,y,w,h;
- if(bar)for(int i=0;i<UI_NAV;i++)if(ui_nav_rect(screen,i,&x,&y,&w,&h)&&fx>=x&&fx<x+w&&fy>=y&&fy<y+h)return i;
+ if(bar)for(int k=0;k<UI_BAR_N;k++)if(ui_bar_rect(screen,k,&x,&y,&w,&h)&&fx>=x&&fx<x+w&&fy>=y&&fy<y+h)return ui_bar_item[k];
  if(screen==SCR_SOURCE&&eject_slot){ui_eject_rect(&x,&y,&w,&h);if(fx>=x&&fx<x+w&&fy>=y&&fy<y+h)return UI_EJECT;}
  if(screen==SCR_UTILITY){ui_power_rect(&x,&y,&w,&h);if(fx>=x&&fx<x+w&&fy>=y&&fy<y+h)return UI_POWER;}
  return -1;
