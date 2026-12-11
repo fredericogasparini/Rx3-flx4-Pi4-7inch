@@ -43,6 +43,7 @@ There are two levels of testing here:
 - BROWSE push in a list of tracks goes back a level. SHIFT + LOAD (deck 2) back to the decks: its MIDI note was read
   from the controller log, the behaviour itself **not yet tried**.
 - Labels in Liberation Sans, sized like the firmware's own.
+- Jog scaled to the RX3's jog size (0.73 for the FLX4): pitch bend and scratch felt right with the controller.
 - Jog dead zone: lifting or shaking the FLX4 no longer nudges the decks; scratch and pitch bend still respond.
   The fix that keeps a slow pitch-bend nudge smooth (the zone stays open until the wheel rests) is checked only in a
   simulation of the tick timing so far, not with the controller.

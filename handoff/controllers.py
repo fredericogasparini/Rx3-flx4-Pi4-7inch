@@ -25,6 +25,7 @@ CONTROLLERS = {
         # BEAT FX CH SELECT: (MIDI channel, note) -> RX3 value 0 CH1, 1 CH2; anything else on those notes = MASTER.
         fxch={(4, 0x10): 0, (5, 0x11): 1},
         censor=0x0E,                 # SHIFT+PLAY on channels 0/1
+        jog_mm=111.6,                # jog wheel diameter (Pioneer's spec: "Jog Wheel (Maximum Dimensions)")
     ),
     'ddj400': dict(
         name='DDJ-400', usb=('2b73:0017', '2b73:0026'), alsa_ids=('DDJ400',),

@@ -257,6 +257,15 @@ after that. Unless a change says otherwise, it has been tested only in the PC em
 - `RX3_RMX=0` leaves the player as it was. `build-rootfs.sh` compiles the library, makes the artwork and copies the
   sounds; `rx3-start.sh` and the emulator preload it and pass the `RX3_RMX_*` settings on.
 
+## Jog scaled to the RX3's jog size
+
+- The FLX4's jog (111.6 mm, Pioneer's spec) is smaller than the RX3's (153 mm, the DDJ-800's jog). Ticks used to map
+  by angle, a turn for a turn, so the same distance under the hand moved the track 1.37x as far as on the RX3 and the
+  jog felt too sensitive. `RX3_JOG_SCALE` unset or empty now scales by the diameters (0.73 for the FLX4; `jog_mm` in
+  `controllers.py`); `1` gives the old mapping. The default in `rx3-env.sh` was `1` and is now empty.
+- A scale below 1 no longer drops slow turns: the fraction of a tick (and of a position pulse) left over is carried
+  to the next one. Before, `int(1 * 0.73)` sent nothing.
+
 ## Browsing from the controller
 
 - The BROWSE knob push in a list of tracks (a playlist, a folder's tracks) goes back a level, as SHIFT + push does,

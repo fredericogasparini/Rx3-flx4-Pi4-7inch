@@ -112,9 +112,10 @@ RX3_AUTO_RESTART="${RX3_AUTO_RESTART:-1}"
 # Every MIDI message and key in rx3-controller.log (1), for debugging a mapping; 0 logs only events (start-up,
 # reconnects, mode changes, errors). A busy set logs tens of MB with 1.
 RX3_BRIDGE_LOG="${RX3_BRIDGE_LOG:-0}"
-# Jog sensitivity (controller-bridge.py), and the dead zone of an untouched jog in ticks (720 per turn): lifting or
+# Jog sensitivity (controller-bridge.py): empty = by jog size, so the same distance under the hand moves the track as
+# far as on the RX3 (FLX4: 0.73); 1 = by angle (a turn = an RX3 turn); any other number scales it. And the dead zone of an untouched jog in ticks (720 per turn): lifting or
 # shaking the controller rocks the platters, and a rotation only counts once it reaches this many ticks. 0 = off.
-RX3_JOG_SCALE="${RX3_JOG_SCALE:-1}"
+RX3_JOG_SCALE="${RX3_JOG_SCALE:-}"
 RX3_JOG_DEADZONE="${RX3_JOG_DEADZONE:-5}"
 # rx3-player.log stops growing at this size (MB) until the next start; the player keeps running. 0: no limit.
 RX3_LOG_MAX_MB="${RX3_LOG_MAX_MB:-20}"
